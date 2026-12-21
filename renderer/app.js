@@ -104,10 +104,14 @@ function render() {
     el('kelvinVal').classList.remove('muted');
   }
 
-  brInput.value = state.bright;
+  // Пока ползунок реально тащат мышью, его value нельзя переустанавливать
+  // программно — Chromium из-за этого теряет "захват" курсора и перетаскивание
+  // превращается в одиночные клики. Трогаем value только когда ползунок не
+  // является активным (т.е. его не держат прямо сейчас).
+  if (document.activeElement !== brInput) brInput.value = state.bright;
   brInput.style.setProperty('--p', state.bright + '%');
   brInput.style.setProperty('--f', state.online ? '#F5D547' : '#3A3A3E');
-  tpInput.value = Math.round(kelvinToPct(state.kelvin));
+  if (document.activeElement !== tpInput) tpInput.value = Math.round(kelvinToPct(state.kelvin));
 
   renderKelvinScale();
 }

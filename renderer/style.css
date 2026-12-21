@@ -64,6 +64,16 @@ a, button { font-family: inherit; }
 }
 
 .hdr { display: flex; align-items: center; gap: 12px; -webkit-app-region: drag; }
+/* Явно гарантируем, что перетаскиваемая зона окна (drag) — это ТОЛЬКО
+   #drag и сам .hdr, а не что-то ещё. У безрамочных окон в Electron на
+   Windows есть известный баг: после программного resize окна (а мы его
+   постоянно дёргаем для автоподгонки высоты) зона "drag" иногда "сползает"
+   и перекрывает соседние элементы — из-за этого ползунки реагируют на
+   клик (короткое нажатие без движения всё ещё долетает до инпута), но не
+   на протяжку (движение мышью "съедает" ОС, думая, что это перетаскивание
+   самого окна). Явный no-drag на карточках и ползунках защищает от этого. */
+.card, input[type=range], .kelvin-wrap { -webkit-app-region: no-drag; }
+
 .icon-circle {
   width: 44px; height: 44px; border-radius: 22px; box-sizing: border-box;
   background: var(--card); display: flex; align-items: center; justify-content: center;
