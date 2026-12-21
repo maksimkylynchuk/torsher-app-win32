@@ -43,7 +43,7 @@ jobs:
           mkdir -p build-sketch
           cp torsher.ino build-sketch/build-sketch.ino
           arduino-cli compile \
-            --fqbn "esp32:esp32:esp32c3:CDCOnBoot=cdc" \
+            --fqbn "esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=min_spiffs" \
             --export-binaries \
             --output-dir out \
             build-sketch
