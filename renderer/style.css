@@ -51,6 +51,14 @@ html, body {
 
 a, button { font-family: inherit; }
 
+/* Внутри обоих экранов карточки идут колонкой с теми же отступами,
+   что и на верхнем уровне #root — иначе они слипаются без зазора. */
+#view-main, #view-device {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
 .hdr { display: flex; align-items: center; gap: 12px; -webkit-app-region: drag; }
 .icon-circle {
   width: 44px; height: 44px; border-radius: 22px; box-sizing: border-box;

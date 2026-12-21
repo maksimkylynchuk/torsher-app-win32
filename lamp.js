@@ -30,13 +30,63 @@ function baseUrl(host) {
 }
 
 // Обычный Windows без установленного Bonjour/iTunes не умеет резолвить
-// имена ".local" (mDNS) — поэтому держим ещё и последний известный IP лампы
-// и пробуем его, если основной адрес не ответил.
-function candidateHosts() {
+// имена ".local" (mDNS) через системный DNS — поэтому резолвим их сами,
+// отправляя mDNS-запрос напрямую по UDP (без прав администратора и без
+// Bonjour: это просто multicast-сокет внутри самого приложения).
+let mdns = null;
+try { mdns = require('multicast-dns')(); } catch (e) { mdns = null; }
+
+let mdnsCache = { name: null, ip: null, expiresAt: 0 };
+const MDNS_TTL_MS = 60000; // не слать запрос чаще раза в минуту, пока всё ок
+
+function resolveMdnsOnce(name, timeoutMs = 1200) {
+  if (!mdns) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (ip) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      mdns.removeListener('response', onResponse);
+      resolve(ip);
+    };
+    const onResponse = (packet) => {
+      const a = (packet.answers || []).find(
+        (r) => r.type === 'A' && r.name.toLowerCase() === name.toLowerCase()
+      );
+      if (a) finish(a.data);
+    };
+    mdns.on('response', onResponse);
+    mdns.query({ questions: [{ name, type: 'A' }] });
+    const timer = setTimeout(() => finish(null), timeoutMs);
+  });
+}
+
+// Если текущий адрес лампы — это ".local"-имя, пробуем узнать его реальный
+// IP сами (с небольшим кэшем, чтобы не слать запрос на каждый опрос).
+async function resolveConfiguredHost() {
   const host = lampHost();
+  if (!host.endsWith('.local')) return null;
+  const now = Date.now();
+  if (mdnsCache.name === host && mdnsCache.ip && now < mdnsCache.expiresAt) {
+    return mdnsCache.ip;
+  }
+  const ip = await resolveMdnsOnce(host);
+  if (ip) {
+    mdnsCache = { name: host, ip, expiresAt: now + MDNS_TTL_MS };
+    store.set('lampLastIp', ip);
+  }
+  return ip;
+}
+
+async function candidateHosts() {
+  const host = lampHost();
+  const resolved = await resolveConfiguredHost();
   const lastIp = store.get('lampLastIp', null);
-  const list = [host];
-  if (lastIp && lastIp !== host) list.push(lastIp);
+  const list = [];
+  if (resolved) list.push(resolved);   // свежерезолвленный IP — первый в очереди
+  list.push(host);                      // вдруг системный резолвер всё же справится
+  if (lastIp && !list.includes(lastIp)) list.push(lastIp); // последний рабочий IP про запас
   return list;
 }
 
@@ -51,7 +101,7 @@ async function withTimeout(promise, ms = 1500) {
 }
 
 async function getStatus() {
-  for (const host of candidateHosts()) {
+  for (const host of await candidateHosts()) {
     try {
       const res = await withTimeout((signal) =>
         fetch(`${baseUrl(host)}/api/status`, { signal })
@@ -68,7 +118,7 @@ async function getStatus() {
 }
 
 async function setState(partial) {
-  for (const host of candidateHosts()) {
+  for (const host of await candidateHosts()) {
     try {
       const res = await withTimeout((signal) =>
         fetch(`${baseUrl(host)}/api/set`, {
@@ -87,7 +137,7 @@ async function setState(partial) {
 }
 
 async function checkUpdate() {
-  for (const host of candidateHosts()) {
+  for (const host of await candidateHosts()) {
     try {
       const res = await withTimeout((signal) =>
         fetch(`${baseUrl(host)}/api/update/check`, { method: 'POST', signal }), 4000
@@ -101,7 +151,7 @@ async function checkUpdate() {
 }
 
 async function runUpdate() {
-  for (const host of candidateHosts()) {
+  for (const host of await candidateHosts()) {
     try {
       const res = await withTimeout((signal) =>
         fetch(`${baseUrl(host)}/api/update/run`, { method: 'POST', signal }), 4000

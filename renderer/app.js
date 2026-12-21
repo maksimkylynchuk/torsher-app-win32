@@ -227,7 +227,10 @@ window.lampApi.onStatus((status) => {
 const DRAG_H = 18;
 let lastReportedH = 0;
 function reportSize() {
-  const h = Math.ceil(el('root').getBoundingClientRect().height) + DRAG_H;
+  // scrollHeight — это полная высота содержимого, независимо от того,
+  // влезает ли оно в текущий размер окна (getBoundingClientRect может
+  // показать меньше и обрезать контент, если окно ещё не подросло).
+  const h = Math.ceil(el('root').scrollHeight) + DRAG_H;
   if (Math.abs(h - lastReportedH) < 2) return;
   lastReportedH = h;
   window.lampApi.resizeWindow(h);
