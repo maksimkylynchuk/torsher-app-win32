@@ -141,9 +141,12 @@ input.warm::-moz-range-progress { background: transparent; }
 .kelvin-wrap { position: relative; height: 32px; }
 .kelvin-dot { position: absolute; top: 13px; width: 6px; height: 6px; border-radius: 3px; transform: translateX(-50%); pointer-events: none; }
 .kelvin-labels { position: relative; height: 24px; }
-.kelvin-tick-group { position: absolute; top: 0; display: flex; flex-direction: column; gap: 3px; }
-.kelvin-tick { width: 2px; height: 6px; border-radius: 1px; background: var(--line); }
-.kelvin-text { font-size: 11px; color: var(--muted); }
+/* Чёрточка и подпись больше не сидят в общей группе с кастомным отступом —
+   чёрточка позиционируется той же формулой координаты, что и кружок на
+   шкале выше (см. renderKelvinScale), иначе на крайних точках (2700K/6500K)
+   она уезжает в сторону от кружка, как было раньше. */
+.kelvin-tick { position: absolute; top: 0; width: 2px; height: 6px; border-radius: 1px; background: var(--line); transform: translateX(-50%); }
+.kelvin-text { position: absolute; top: 9px; font-size: 11px; color: var(--muted); white-space: nowrap; }
 
 .section-title { font-size: 14px; font-weight: 600; }
 

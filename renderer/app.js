@@ -36,37 +36,41 @@ function renderKelvinScale() {
   dotsWrap.innerHTML = '';
   labelsWrap.innerHTML = '';
   const idx = exactPresetIndex(state.kelvin);
-  // Позиции точек — по их РЕАЛЬНОМУ месту на шкале 2700..6500K (не поровну!),
-  // иначе подписи не совпадают с местом, где ползунок на самом деле магнитится.
-  const lefts = KELVIN_PRESETS.map((k) => `calc(12px + (100% - 24px) * ${kelvinToPct(k) / 100})`);
-  const aligns = ['flex-start', 'center', 'center', 'flex-end'];
-  const margins = ['0 0 0 11px', '0', '0', '0 11px 0 0'];
+  // Центр каждой точки — по её РЕАЛЬНОМУ месту на шкале 2700..6500K (не
+  // поровну!), иначе подписи не совпадают с местом, где ползунок на самом
+  // деле магнитится. Та же самая формула центра используется и для кружка
+  // на шкале, и для чёрточки под ним — чтобы они всегда были строго друг
+  // под другом, включая крайние точки 2700K и 6500K.
+  const centers = KELVIN_PRESETS.map((k) => `calc(15px + (100% - 30px) * ${kelvinToPct(k) / 100})`);
 
   for (let i = 0; i < 4; i++) {
     const dot = document.createElement('span');
     dot.className = 'kelvin-dot';
-    dot.style.left = lefts[i];
-    dot.style.transform = i === 0 ? 'none' : (i === 3 ? 'translateX(-100%)' : 'translateX(-50%)');
+    dot.style.left = centers[i];
     dot.style.background = i === idx ? 'transparent' : 'rgba(11,11,12,0.5)';
     dotsWrap.appendChild(dot);
 
-    const group = document.createElement('div');
-    group.className = 'kelvin-tick-group';
-    group.style.left = i === 3 ? 'auto' : lefts[i];
-    if (i === 3) group.style.right = '0';
-    group.style.alignItems = aligns[i];
-    group.style.transform = (i === 0 || i === 3) ? 'none' : 'translateX(-50%)';
     const tick = document.createElement('span');
     tick.className = 'kelvin-tick';
-    tick.style.margin = margins[i];
+    tick.style.left = centers[i];
     tick.style.background = i === idx ? '#F4F4F5' : 'var(--line)';
+    labelsWrap.appendChild(tick);
+
     const label = document.createElement('span');
     label.className = 'kelvin-text';
     label.textContent = KELVIN_LABELS[i];
     label.style.color = i === idx ? 'var(--text)' : 'var(--muted)';
-    group.appendChild(tick);
-    group.appendChild(label);
-    labelsWrap.appendChild(group);
+    // Подпись у крайних точек прижимаем к краю шкалы (иначе текст вылезет
+    // за пределы карточки), у средних — центрируем точно под чёрточкой.
+    if (i === 0) {
+      label.style.left = '0';
+    } else if (i === 3) {
+      label.style.right = '0';
+    } else {
+      label.style.left = centers[i];
+      label.style.transform = 'translateX(-50%)';
+    }
+    labelsWrap.appendChild(label);
   }
 }
 
