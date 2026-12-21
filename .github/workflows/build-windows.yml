@@ -27,7 +27,9 @@ jobs:
         run: npm version "1.0.${{ github.run_number }}" --no-git-tag-version
 
       - name: Собрать .exe и опубликовать релиз на GitHub
-        run: npm run dist -- --publish always
+        # Напрямую, минуя npm-скрипт "dist" (там зашит --publish never,
+        # который конфликтовал с --publish always и побеждал).
+        run: npx electron-builder --win --publish always
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
