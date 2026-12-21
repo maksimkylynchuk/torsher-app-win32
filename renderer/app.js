@@ -1,0 +1,214 @@
+// Логика окна. Повторяет состояния из дизайна: онлайн+вкл, онлайн+выкл, офлайн.
+
+const modes = [
+  [2700, 'Уютный'],
+  [3500, 'Тёплый вечер'],
+  [4500, 'Дневной'],
+  [6500, 'Рабочий']
+];
+const KELVIN_LABELS = ['2700K', '3500K', '4500K', '6500K'];
+
+let state = { online: false, on: false, bright: 75, kelvin: 3500, fw: null };
+let pendingSet = null, pendingTimer = null;
+
+const el = (id) => document.getElementById(id);
+
+function kelvinIndex(k) {
+  let best = 0, bestD = Infinity;
+  modes.forEach(([mk], i) => { const d = Math.abs(mk - k); if (d < bestD) { bestD = d; best = i; } });
+  return best;
+}
+
+function renderKelvinScale() {
+  const dotsWrap = el('kelvinDots');
+  const labelsWrap = el('kelvinLabels');
+  dotsWrap.innerHTML = '';
+  labelsWrap.innerHTML = '';
+  const idx = kelvinIndex(state.kelvin);
+  const lefts = ['12px', 'calc(12px + (100% - 24px) / 3)', 'calc(12px + (100% - 24px) * 2 / 3)', 'calc(100% - 12px)'];
+  const aligns = ['flex-start', 'center', 'center', 'flex-end'];
+  const margins = ['0 0 0 11px', '0', '0', '0 11px 0 0'];
+
+  for (let i = 0; i < 4; i++) {
+    const dot = document.createElement('span');
+    dot.className = 'kelvin-dot';
+    dot.style.left = lefts[i];
+    dot.style.transform = i === 0 ? 'none' : (i === 3 ? 'translateX(-100%)' : 'translateX(-50%)');
+    dot.style.background = i === idx ? 'transparent' : 'rgba(11,11,12,0.5)';
+    dotsWrap.appendChild(dot);
+
+    const group = document.createElement('div');
+    group.className = 'kelvin-tick-group';
+    group.style.left = i === 3 ? 'auto' : lefts[i];
+    if (i === 3) group.style.right = '0';
+    group.style.alignItems = aligns[i];
+    group.style.transform = (i === 0 || i === 3) ? 'none' : 'translateX(-50%)';
+    const tick = document.createElement('span');
+    tick.className = 'kelvin-tick';
+    tick.style.margin = margins[i];
+    tick.style.background = i === idx ? '#F4F4F5' : 'var(--line)';
+    const label = document.createElement('span');
+    label.className = 'kelvin-text';
+    label.textContent = KELVIN_LABELS[i];
+    label.style.color = i === idx ? 'var(--text)' : 'var(--muted)';
+    group.appendChild(tick);
+    group.appendChild(label);
+    labelsWrap.appendChild(group);
+  }
+}
+
+function render() {
+  const icon = el('lampIcon'), stroke = el('lampIconStroke'), dot = el('statusDot');
+  const powerBtn = el('powerBtn'), powerLabel = el('powerLabel'), card = el('mainCard');
+  const brInput = el('br'), tpInput = el('tp');
+
+  icon.classList.toggle('on', state.online && state.on);
+  stroke.setAttribute('stroke', state.online ? '#F5D547' : '#8D8D93');
+  dot.classList.toggle('online', state.online);
+  dot.setAttribute('aria-label', state.online ? 'В сети' : 'Не в сети');
+  dot.title = state.online ? 'В сети' : 'Не в сети';
+
+  card.classList.toggle('dim', state.online && !state.on);
+
+  powerBtn.classList.remove('on', 'off', 'offline');
+  brInput.disabled = tpInput.disabled = !state.online;
+
+  if (!state.online) {
+    powerBtn.classList.add('offline');
+    powerBtn.disabled = true;
+    powerLabel.textContent = 'Нет связи';
+    el('brightVal').textContent = '—';
+    el('brightVal').classList.add('muted');
+    el('kelvinVal').textContent = '—';
+    el('kelvinVal').classList.add('muted');
+  } else {
+    powerBtn.disabled = false;
+    powerBtn.classList.add(state.on ? 'on' : 'off');
+    powerLabel.textContent = state.on ? 'Включён' : 'Выключен';
+    el('brightVal').textContent = state.bright + '%';
+    el('brightVal').classList.remove('muted');
+    el('kelvinVal').textContent = state.kelvin + ' K';
+    el('kelvinVal').classList.remove('muted');
+  }
+
+  brInput.value = state.bright;
+  brInput.style.setProperty('--p', state.bright + '%');
+  brInput.style.setProperty('--f', state.online ? '#F5D547' : '#3A3A3E');
+  tpInput.value = kelvinIndex(state.kelvin);
+
+  renderKelvinScale();
+}
+
+// Шлём на лампу не чаще раза в 150 мс, чтобы не заспамить при перетаскивании ползунка
+function queueSet(partial) {
+  pendingSet = Object.assign(pendingSet || {}, partial);
+  if (pendingTimer) return;
+  pendingTimer = setTimeout(async () => {
+    const toSend = pendingSet;
+    pendingSet = null;
+    pendingTimer = null;
+    await window.lampApi.setState(toSend);
+  }, 150);
+}
+
+el('powerBtn').addEventListener('click', () => {
+  if (!state.online) return;
+  state.on = !state.on;
+  render();
+  queueSet({ on: state.on });
+});
+
+el('br').addEventListener('input', (e) => {
+  state.bright = +e.target.value;
+  render();
+  queueSet({ bright: state.bright });
+});
+
+el('tp').addEventListener('input', (e) => {
+  state.kelvin = modes[+e.target.value][0];
+  render();
+  queueSet({ kelvin: state.kelvin });
+});
+
+el('openDevice').addEventListener('click', () => {
+  el('view-main').classList.add('hidden');
+  el('view-device').classList.remove('hidden');
+  refreshDeviceScreen();
+});
+el('backBtn').addEventListener('click', () => {
+  el('view-device').classList.add('hidden');
+  el('view-main').classList.remove('hidden');
+});
+
+// ----- Экран настроек -----
+let fwChecking = false;
+async function refreshDeviceScreen() {
+  el('fwVersion').textContent = state.fw ? `Версия ${state.fw}` : 'Версия —';
+  el('wifiSsid').textContent = state.online ? (state.ssid || 'Подключено') : 'Нет связи';
+  el('wifiIp').textContent = state.online ? (state.ip || '') : '';
+
+  const autostart = await window.lampApi.getAutostart();
+  el('autoSwitch').classList.toggle('on', autostart);
+  el('autoSwitch').setAttribute('aria-pressed', String(autostart));
+}
+
+el('fwBtn').addEventListener('click', async () => {
+  if (fwChecking) return;
+  fwChecking = true;
+  el('fwBtn').textContent = 'Проверяю...';
+  const info = await window.lampApi.checkUpdate();
+  fwChecking = false;
+  if (info && info.available) {
+    el('whatsNew').classList.remove('hidden');
+    el('whatsNewList').innerHTML = `<li>Новая версия ${info.version}</li>`;
+    el('fwBtn').textContent = `Обновить до ${info.version}`;
+    el('fwBtn').onclick = async () => {
+      el('fwBtn').textContent = 'Обновляю...';
+      await window.lampApi.runUpdate();
+      el('fwBtn').textContent = 'Обновление запущено';
+    };
+  } else {
+    el('fwBtn').textContent = 'Обновлений нет';
+    setTimeout(() => { el('fwBtn').textContent = 'Проверить обновления'; }, 2500);
+  }
+});
+
+el('pcOnSwitch').addEventListener('click', () => {
+  const on = !el('pcOnSwitch').classList.contains('on');
+  el('pcOnSwitch').classList.toggle('on', on);
+  el('pcOnSwitch').setAttribute('aria-pressed', String(on));
+});
+
+el('autoSwitch').addEventListener('click', async () => {
+  const cur = el('autoSwitch').classList.contains('on');
+  const next = await window.lampApi.setAutostart(!cur);
+  el('autoSwitch').classList.toggle('on', next);
+  el('autoSwitch').setAttribute('aria-pressed', String(next));
+});
+
+el('hideBtn').addEventListener('click', () => window.lampApi.hideWindow());
+el('unlinkBtn').addEventListener('click', () => {
+  // Отвязка от HomeKit делается сбросом на самой лампе (кнопки 10 сек) —
+  // приложение только подсказывает, само по сети это не делает.
+});
+el('changeNetBtn').addEventListener('click', () => {
+  // Заглушка под будущий мастер смены Wi-Fi.
+});
+
+// ----- Получение статуса от лампы -----
+window.lampApi.onStatus((status) => {
+  if (status) {
+    state.online = true;
+    state.on = status.on;
+    state.bright = status.bright;
+    state.kelvin = status.kelvin;
+    state.fw = status.fw || state.fw;
+    state.ip = status.ip || state.ip;
+    state.ssid = status.ssid || state.ssid;
+  } else {
+    state.online = false;
+  }
+  render();
+});
+
+render();

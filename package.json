@@ -1,0 +1,45 @@
+{
+  "name": "torsher-control",
+  "version": "1.0.0",
+  "description": "Управление торшером (Floor Lamp) — трей-приложение для Windows",
+  "main": "main.js",
+  "author": "Максим",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --publish never"
+  },
+  "dependencies": {
+    "electron-store": "^8.2.0"
+  },
+  "devDependencies": {
+    "electron": "^32.0.0",
+    "electron-builder": "^25.0.0"
+  },
+  "build": {
+    "appId": "com.maksim.torsher",
+    "productName": "Floor Lamp",
+    "files": [
+      "main.js",
+      "preload.js",
+      "lamp.js",
+      "renderer/**/*",
+      "build/**/*"
+    ],
+    "win": {
+      "target": [
+        { "target": "nsis", "arch": ["x64"] },
+        { "target": "portable", "arch": ["x64"] }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true
+    },
+    "portable": {
+      "artifactName": "FloorLamp-portable.exe"
+    }
+  }
+}

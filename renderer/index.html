@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Floor Lamp</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="drag"></div>
+<div id="root">
+
+  <!-- ===== Экран лампы (главный) ===== -->
+  <section id="view-main">
+    <div class="hdr">
+      <div class="icon-circle" id="lampIcon">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" id="lampIconStroke"><path d="M8 3h8l3 7H5z"></path><path d="M12 10v9"></path><path d="M8 21h8"></path></svg>
+      </div>
+      <div class="name-row">
+        <div class="name"><span>Торшер</span><span class="dot" id="statusDot" role="img"></span></div>
+      </div>
+      <button class="btn-icon" id="openDevice" aria-label="Настройки лампы">
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+      </button>
+    </div>
+
+    <div class="card" id="mainCard">
+      <div class="power-row">
+        <button class="power-btn" id="powerBtn">
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v8"></path><path d="M6.3 7.3a8 8 0 1 0 11.4 0"></path></svg>
+          <span id="powerLabel">Включён</span>
+        </button>
+      </div>
+
+      <div class="row-label"><label class="l" for="br">Яркость</label><span class="v" id="brightVal">75%</span></div>
+      <input id="br" type="range" min="1" max="100" value="75">
+
+      <div class="row-label" style="margin-top: 6px"><label class="l" for="tp">Теплота</label><span class="v" id="kelvinVal">3500 K</span></div>
+      <div class="kelvin-wrap">
+        <input id="tp" class="warm" type="range" min="0" max="3" step="1" value="1">
+        <div id="kelvinDots"></div>
+      </div>
+      <div class="kelvin-labels" id="kelvinLabels"></div>
+    </div>
+  </section>
+
+  <!-- ===== Экран настроек устройства ===== -->
+  <section id="view-device" class="hidden">
+    <div class="back-row">
+      <button class="btn-icon" id="backBtn" aria-label="Назад">
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"></path></svg>
+      </button>
+      <div class="screen-title">Настройки</div>
+    </div>
+
+    <div class="card settings-card">
+      <div class="kv-row">
+        <span class="section-title">Прошивка</span>
+        <span style="font-size:13px;color:var(--muted)" id="fwVersion">Версия —</span>
+      </div>
+      <div class="whatsnew hidden" id="whatsNew">
+        <span>Доступно обновление</span>
+        <ul id="whatsNewList"></ul>
+      </div>
+      <button class="btn-wide tile" id="fwBtn">Проверить обновления</button>
+    </div>
+
+    <div class="card settings-card">
+      <span class="section-title">HomeKit</span>
+      <div class="hk-row">
+        <div class="qr-box">QR-код</div>
+        <div class="hk-code">
+          <div class="hk-digits"><span>466</span><span>37</span><span>726</span></div>
+          <button class="btn-unlink" id="unlinkBtn">Отвязать</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card settings-card">
+      <span class="section-title">Wi-Fi</span>
+      <div class="wifi-row">
+        <div class="wifi-info">
+          <span class="wifi-ssid" id="wifiSsid">—</span>
+          <span class="wifi-ip" id="wifiIp">—</span>
+        </div>
+        <svg role="img" aria-label="Сигнал" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round">
+          <path d="M2 8.5a15 15 0 0 1 20 0" stroke="var(--line)"></path>
+          <path d="M5 12.5a10 10 0 0 1 14 0" stroke="var(--text)"></path>
+          <path d="M8.5 16a5 5 0 0 1 7 0" stroke="var(--text)"></path>
+          <circle cx="12" cy="19.5" r="1.2" fill="var(--text)" stroke="none"></circle>
+        </svg>
+      </div>
+      <button class="btn-wide tile" id="changeNetBtn">Сменить сеть</button>
+    </div>
+
+    <div class="card settings-card">
+      <span class="section-title">Программа</span>
+      <div class="toggle-row">
+        <span id="pcOnL">Включать лампу вместе с ПК</span>
+        <button class="switch" id="pcOnSwitch" aria-pressed="false" aria-labelledby="pcOnL"><span class="knob"></span></button>
+      </div>
+      <div class="toggle-row">
+        <span id="autoL">Запускать при старте Windows</span>
+        <button class="switch" id="autoSwitch" aria-pressed="false" aria-labelledby="autoL"><span class="knob"></span></button>
+      </div>
+      <div class="toggle-row">
+        <span id="hideL">Свернуть в трей</span>
+        <button class="btn-wide tile" id="hideBtn" style="height:40px;padding:0 16px">Свернуть</button>
+      </div>
+    </div>
+  </section>
+
+</div>
+<script src="app.js"></script>
+</body>
+</html>
