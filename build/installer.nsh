@@ -5,6 +5,15 @@
 ; эту запись — поэтому при удалении программы через "Установка и удаление
 ; программ" запись в автозагрузке оставалась висеть (и плодилась при
 ; переустановках в другую папку). Явно чистим её при удалении.
+; Чистим под обоими возможными именами записи (product name и internal
+; package name — заранее не угадать, какое из них реально использовал
+; electron на конкретной версии) и в обоих вариантах HKCU/HKLM, плюс
+; возможный ярлык в папке автозагрузки (если когда-то был добавлен не
+; через реестр, а руками/другим способом).
 !macro customUnInstall
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Floor Lamp"
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "torsher-control"
+  DeleteRegValue HKLM "Software\Microsoft\Windows\CurrentVersion\Run" "Floor Lamp"
+  DeleteRegValue HKLM "Software\Microsoft\Windows\CurrentVersion\Run" "torsher-control"
+  Delete "$SMSTARTUP\Floor Lamp.lnk"
 !macroend
