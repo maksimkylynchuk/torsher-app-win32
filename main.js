@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage, dialog, powerMonitor } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage, dialog, powerMonitor, Notification } = require('electron');
 const path = require('path');
 const lamp = require('./lamp');
 const { autoUpdater } = require('electron-updater');
@@ -99,7 +99,7 @@ function createTray() {
         click: () => lamp.setState({ on: !isOn })
       },
       { type: 'separator' },
-      { label: 'Проверить обновление программы', click: () => checkForAppUpdate() },
+      { label: 'Проверить обновление программы', click: () => checkForAppUpdate(true) },
       { type: 'separator' },
       { label: 'Выход', click: () => app.quit() }
     ]);
@@ -113,12 +113,39 @@ function createTray() {
 autoUpdater.autoDownload = true;
 autoUpdater.autoInstallOnAppQuit = true;
 
-function checkForAppUpdate() {
-  if (!app.isPackaged) return;
-  autoUpdater.checkForUpdates().catch((e) => console.log('[обновление программы]', e.message));
+function notify(title, body) {
+  if (!Notification.isSupported()) return;
+  new Notification({ title, body }).show();
 }
 
+// Ручная проверка (из меню трея) должна показать результат, даже если
+// обновлений нет — иначе кажется, что кнопка вообще ничего не делает.
+let manualCheck = false;
+
+function checkForAppUpdate(manual = false) {
+  if (!app.isPackaged) {
+    if (manual) notify('Floor Lamp', 'Проверка обновлений работает только в установленной версии (не при запуске из исходников).');
+    return;
+  }
+  manualCheck = manual;
+  autoUpdater.checkForUpdates().catch((e) => {
+    console.log('[обновление программы]', e.message);
+    if (manualCheck) notify('Floor Lamp', 'Не удалось проверить обновления: ' + e.message);
+    manualCheck = false;
+  });
+}
+
+autoUpdater.on('update-not-available', () => {
+  if (manualCheck) notify('Floor Lamp', 'У вас установлена последняя версия.');
+  manualCheck = false;
+});
+
+autoUpdater.on('update-available', (info) => {
+  if (manualCheck) notify('Floor Lamp', `Найдена версия ${info.version}, скачиваю...`);
+});
+
 autoUpdater.on('update-downloaded', () => {
+  manualCheck = false;
   const choice = dialog.showMessageBoxSync({
     type: 'info',
     buttons: ['Перезапустить сейчас', 'Позже'],
