@@ -38,7 +38,9 @@ html, body {
 #root {
   width: 380px;
   box-sizing: border-box;
-  padding: 18px;
+  /* Сверху отступ уже даёт полоса #drag (18px) — здесь его не дублируем,
+     иначе сверху выходит вдвое больше воздуха, чем снизу. */
+  padding: 0 18px 18px;
   margin: 0 auto;
   background: var(--bg);
   color: var(--text);
