@@ -56,7 +56,8 @@
     "publish": {
       "provider": "github",
       "owner": "maksimkylynchuk",
-      "repo": "torsher-app-win32"
+      "repo": "torsher-app-win32",
+      "releaseType": "release"
     }
   }
 }
