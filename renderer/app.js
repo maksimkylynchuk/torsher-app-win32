@@ -1,22 +1,28 @@
 // Логика окна. Повторяет состояния из дизайна: онлайн+вкл, онлайн+выкл, офлайн.
 
-const modes = [
-  [2700, 'Уютный'],
-  [3500, 'Тёплый вечер'],
-  [4500, 'Дневной'],
-  [6500, 'Рабочий']
-];
+// Непрерывная шкала 2700..6500K (как в прошивке: тёплый/холодный каналы
+// плавно смешиваются). 4 точки на шкале — ориентиры с "магнитом": когда
+// тащишь ползунок близко к одной из них, он к ней прилипает.
+const KELVIN_MIN = 2700, KELVIN_MAX = 6500;
+const KELVIN_PRESETS = [2700, 3500, 4500, 6500];
 const KELVIN_LABELS = ['2700K', '3500K', '4500K', '6500K'];
+const MAGNET_PCT = 6; // ширина "магнитной" зоны вокруг точки, в % шкалы
 
-let state = { online: false, on: false, bright: 75, kelvin: 3500, fw: null };
+let state = { online: false, on: false, bright: 75, kelvin: 4500, fw: null };
 let pendingSet = null, pendingTimer = null;
 
 const el = (id) => document.getElementById(id);
 
-function kelvinIndex(k) {
-  let best = 0, bestD = Infinity;
-  modes.forEach(([mk], i) => { const d = Math.abs(mk - k); if (d < bestD) { bestD = d; best = i; } });
-  return best;
+function kelvinToPct(k) {
+  return ((k - KELVIN_MIN) / (KELVIN_MAX - KELVIN_MIN)) * 100;
+}
+function pctToKelvin(p) {
+  return Math.round(KELVIN_MIN + (p / 100) * (KELVIN_MAX - KELVIN_MIN));
+}
+function nearestPreset(k) {
+  let bi = 0, bd = Infinity;
+  KELVIN_PRESETS.forEach((pk, i) => { const d = Math.abs(k - pk); if (d < bd) { bd = d; bi = i; } });
+  return { i: bi, preset: KELVIN_PRESETS[bi], d: bd };
 }
 
 function renderKelvinScale() {
@@ -24,7 +30,7 @@ function renderKelvinScale() {
   const labelsWrap = el('kelvinLabels');
   dotsWrap.innerHTML = '';
   labelsWrap.innerHTML = '';
-  const idx = kelvinIndex(state.kelvin);
+  const { i: idx } = nearestPreset(state.kelvin);
   const lefts = ['12px', 'calc(12px + (100% - 24px) / 3)', 'calc(12px + (100% - 24px) * 2 / 3)', 'calc(100% - 12px)'];
   const aligns = ['flex-start', 'center', 'center', 'flex-end'];
   const margins = ['0 0 0 11px', '0', '0', '0 11px 0 0'];
@@ -94,7 +100,7 @@ function render() {
   brInput.value = state.bright;
   brInput.style.setProperty('--p', state.bright + '%');
   brInput.style.setProperty('--f', state.online ? '#F5D547' : '#3A3A3E');
-  tpInput.value = kelvinIndex(state.kelvin);
+  tpInput.value = Math.round(kelvinToPct(state.kelvin));
 
   renderKelvinScale();
 }
@@ -124,8 +130,24 @@ el('br').addEventListener('input', (e) => {
   queueSet({ bright: state.bright });
 });
 
+// Ползунок "магнитится" к одной из 3 реальных точек: у лампы нет плавного
+// перехода между ними (это два включаемых/выключаемых канала светодиодов),
+// так что step=1 заставляет браузер сам прилипать к ближайшему паттерну
+// при перетаскивании — ровно нужный эффект.
+// Ползунок двигается плавно от 2700 до 6500K, но притягивается ("магнитится")
+// к одной из 4 опорных точек, когда палец/курсор оказывается рядом с ней —
+// как в оригинальном дизайне.
 el('tp').addEventListener('input', (e) => {
-  state.kelvin = modes[+e.target.value][0];
+  const rawPct = +e.target.value;
+  const rawKelvin = pctToKelvin(rawPct);
+  const { preset, d } = nearestPreset(rawKelvin);
+  const presetPct = kelvinToPct(preset);
+  let finalKelvin = rawKelvin;
+  if (Math.abs(rawPct - presetPct) <= MAGNET_PCT) {
+    e.target.value = Math.round(presetPct); // визуально "прилипает"
+    finalKelvin = preset;
+  }
+  state.kelvin = finalKelvin;
   render();
   queueSet({ kelvin: state.kelvin });
 });
@@ -134,10 +156,12 @@ el('openDevice').addEventListener('click', () => {
   el('view-main').classList.add('hidden');
   el('view-device').classList.remove('hidden');
   refreshDeviceScreen();
+  requestAnimationFrame(reportSize);
 });
 el('backBtn').addEventListener('click', () => {
   el('view-device').classList.add('hidden');
   el('view-main').classList.remove('hidden');
+  requestAnimationFrame(reportSize);
 });
 
 // ----- Экран настроек -----
@@ -210,7 +234,7 @@ window.lampApi.onStatus((status) => {
     state.online = true;
     state.on = status.on;
     state.bright = status.bright;
-    state.kelvin = status.kelvin;
+    state.kelvin = status.kelvin || state.kelvin;
     state.fw = status.fw || state.fw;
     state.ip = status.ip || status.ip;
     state.ssid = status.ssid || state.ssid;

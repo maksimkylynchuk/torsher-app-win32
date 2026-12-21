@@ -1,11 +1,13 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage, dialog } = require('electron');
 const path = require('path');
 const lamp = require('./lamp');
+const { autoUpdater } = require('electron-updater');
 
 let win = null;
 let tray = null;
 let pollTimer = null;
 let lastTrayBounds = null;
+let lastStatus = null; // для пункта меню "Включить/Выключить лампу" в трее
 
 const WIN_WIDTH = 380; // ровно ширина карточки из дизайна, без лишних полей
 
@@ -64,9 +66,15 @@ function toggleWindow() {
 // иначе снизу остаётся пустое пространство или наоборот обрезается содержимое.
 function resizeToContent(height) {
   if (!win) return;
-  const h = Math.max(200, Math.min(900, Math.round(height)));
-  const [w] = win.getSize();
-  if (w !== WIN_WIDTH || win.getSize()[1] !== h) {
+  const point = lastTrayBounds ? { x: lastTrayBounds.x, y: lastTrayBounds.y } : screen.getCursorScreenPoint();
+  const { workArea } = screen.getDisplayNearestPoint(point);
+  const margin = 10;
+  // Никогда не вылезаем за рабочую область экрана — иначе окно не влезает
+  // и часть контента оказывается за пределами видимой области.
+  const maxH = Math.max(200, workArea.height - margin * 2);
+  const h = Math.max(200, Math.min(maxH, Math.round(height)));
+  const [w, curH] = win.getSize();
+  if (w !== WIN_WIDTH || curH !== h) {
     win.setSize(WIN_WIDTH, h, false);
   }
   positionWindowBottomRight(lastTrayBounds);
@@ -78,19 +86,54 @@ function createTray() {
   tray.setToolTip('Floor Lamp');
   tray.on('click', toggleWindow);
 
-  const menu = Menu.buildFromTemplate([
-    { label: 'Открыть', click: toggleWindow },
-    { type: 'separator' },
-    { label: 'Выключить лампу', click: () => lamp.setState({ on: false }) },
-    { type: 'separator' },
-    { label: 'Выход', click: () => app.quit() }
-  ]);
-  tray.on('right-click', () => tray.popUpContextMenu(menu));
+  function buildMenu() {
+    const online = !!(lastStatus && lastStatus.online !== false);
+    const isOn = !!(lastStatus && lastStatus.on);
+    return Menu.buildFromTemplate([
+      { label: 'Открыть', click: toggleWindow },
+      { type: 'separator' },
+      {
+        label: isOn ? 'Выключить лампу' : 'Включить лампу',
+        enabled: online,
+        click: () => lamp.setState({ on: !isOn })
+      },
+      { type: 'separator' },
+      { label: 'Проверить обновление программы', click: () => checkForAppUpdate() },
+      { type: 'separator' },
+      { label: 'Выход', click: () => app.quit() }
+    ]);
+  }
+  tray.on('right-click', () => tray.popUpContextMenu(buildMenu()));
 }
+
+// ----- Обновление самой программы через GitHub Releases -----
+// Работает только в собранной (установленной через NSIS) версии — в
+// portable или при запуске "electron ." просто ничего не делает.
+autoUpdater.autoDownload = true;
+autoUpdater.autoInstallOnAppQuit = true;
+
+function checkForAppUpdate() {
+  if (!app.isPackaged) return;
+  autoUpdater.checkForUpdates().catch((e) => console.log('[обновление программы]', e.message));
+}
+
+autoUpdater.on('update-downloaded', () => {
+  const choice = dialog.showMessageBoxSync({
+    type: 'info',
+    buttons: ['Перезапустить сейчас', 'Позже'],
+    defaultId: 0,
+    cancelId: 1,
+    title: 'Floor Lamp',
+    message: 'Доступно обновление программы',
+    detail: 'Обновление уже скачано. Перезапустить сейчас, чтобы применить?'
+  });
+  if (choice === 0) autoUpdater.quitAndInstall();
+});
 
 function startPolling() {
   const tick = async () => {
     const status = await lamp.getStatus();
+    lastStatus = status ? { ...status, online: true } : { online: false };
     if (win && !win.isDestroyed()) win.webContents.send('lamp:status', status);
   };
   tick();
@@ -105,6 +148,9 @@ app.whenReady().then(() => {
   // Автозапуск вместе с Windows — через собственный реестровый ключ
   // пользователя (HKCU), прав администратора не требует.
   app.setLoginItemSettings({ openAtLogin: app.getLoginItemSettings().openAtLogin });
+
+  checkForAppUpdate();
+  setInterval(checkForAppUpdate, 4 * 60 * 60 * 1000); // и дальше раз в 4 часа
 });
 
 app.on('window-all-closed', (e) => e.preventDefault()); // живём в трее

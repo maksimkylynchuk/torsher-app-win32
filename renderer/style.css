@@ -47,6 +47,10 @@ html, body {
   gap: 14px;
   border-radius: 28px;
   position: relative;
+  /* Окно почти всегда подстраивается под контент само (см. app.js), но
+     если контент внезапно не влезет в экран — лучше скролл, чем обрезка. */
+  max-height: 100%;
+  overflow-y: auto;
 }
 
 a, button { font-family: inherit; }
