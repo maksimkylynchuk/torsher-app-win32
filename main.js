@@ -73,11 +73,13 @@ function resizeToContent(height) {
   // и часть контента оказывается за пределами видимой области.
   const maxH = Math.max(200, workArea.height - margin * 2);
   const h = Math.max(200, Math.min(maxH, Math.round(height)));
-  // Раньше тут была проверка "размер уже такой — пропустить setSize", но
-  // win.getSize() иногда возвращает значение, из-за которого окно не
-  // уменьшалось обратно после настроек. Теперь применяем размер всегда —
-  // лишний вызов ничего не стоит, зато не застревает неверная высота.
+  // Известная особенность Electron/Windows: у окна с resizable:false
+  // setSize() может свободно УВЕЛИЧИВАТЬ размер, но не давать окну
+  // уменьшиться обратно ниже однажды достигнутой высоты. Обходим это,
+  // на миг включая resizable именно на время самого вызова.
+  win.setResizable(true);
   win.setSize(WIN_WIDTH, h, false);
+  win.setResizable(false);
   positionWindowBottomRight(lastTrayBounds);
 }
 
