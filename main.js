@@ -248,6 +248,16 @@ ipcMain.handle('lamp:getStatus', () => lamp.getStatus());
 ipcMain.handle('lamp:setState', (e, partial) => lamp.setState(partial));
 ipcMain.handle('lamp:checkUpdate', () => lamp.checkUpdate());
 ipcMain.handle('lamp:runUpdate', () => lamp.runUpdate());
+ipcMain.handle('lamp:uploadFirmware', async () => {
+  const result = await dialog.showOpenDialog(win, {
+    title: 'Выбери файл прошивки (.bin)',
+    filters: [{ name: 'Прошивка ESP32', extensions: ['bin'] }],
+    properties: ['openFile']
+  });
+  if (result.canceled || !result.filePaths[0]) return { canceled: true };
+  if (win && !win.isDestroyed()) win.webContents.send('lamp:otaStage', 'uploading');
+  return lamp.uploadFirmwareFile(result.filePaths[0]);
+});
 ipcMain.handle('lamp:getHost', () => lamp.lampHost());
 ipcMain.handle('lamp:setHost', (e, host) => lamp.setLampHost(host));
 ipcMain.handle('lamp:getPcOn', () => lamp.getPcOn());

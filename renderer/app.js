@@ -221,6 +221,27 @@ el('fwBtn').addEventListener('click', async () => {
   }
 });
 
+window.lampApi.onOtaStage((stage) => {
+  if (stage === 'uploading') el('fwUploadBtn').textContent = 'Заливаю прошивку на лампу...';
+});
+
+let fwUploading = false;
+el('fwUploadBtn').addEventListener('click', async () => {
+  if (fwUploading) return;
+  fwUploading = true;
+  el('fwUploadStatus').textContent = '';
+  el('fwUploadBtn').textContent = 'Открываю выбор файла...';
+  const r = await window.lampApi.uploadFirmware();
+  fwUploading = false;
+  el('fwUploadBtn').textContent = 'Обновить из файла (.bin)';
+  if (r.canceled) return;
+  if (r.ok) {
+    el('fwUploadStatus').textContent = 'Готово — лампа перезагружается с новой прошивкой';
+  } else {
+    el('fwUploadStatus').textContent = 'Не получилось: ' + (r.error || 'неизвестная ошибка');
+  }
+});
+
 el('pcOnSwitch').addEventListener('click', async () => {
   const next = !el('pcOnSwitch').classList.contains('on');
   await window.lampApi.setPcOn(next);

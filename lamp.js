@@ -213,6 +213,34 @@ async function runUpdate() {
   return false;
 }
 
+// Залить прошивку .bin-файлом прямо из программы (без Arduino IDE) —
+// POST с сырыми байтами файла на /api/ota, с тем же паролем, что и у OTA
+// Arduino IDE. Прошивка может весить ~1-1.5 МБ, так что таймаут побольше.
+const OTA_PASSWORD = '123321';
+
+async function uploadFirmwareFile(filePath) {
+  const fs = require('fs');
+  const data = fs.readFileSync(filePath);
+  for (const host of await candidateHosts()) {
+    try {
+      const res = await withTimeout((signal) =>
+        fetch(`${baseUrl(host)}/api/ota?pwd=${OTA_PASSWORD}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/octet-stream' },
+          body: data,
+          signal
+        }), 30000
+      );
+      if (res.ok) return { ok: true };
+      if (res.status === 401) return { ok: false, error: 'Неверный пароль OTA на лампе' };
+      return { ok: false, error: `Лампа ответила ошибкой (${res.status})` };
+    } catch (e) {
+      continue;
+    }
+  }
+  return { ok: false, error: 'Лампа не в сети' };
+}
+
 // Настройки "включать/выключать лампу вместе с ПК" — просто пара
 // персистентных флагов, используются из main.js.
 function getPcOn() { return store.get('pcOn', false); }
@@ -221,6 +249,6 @@ function getPcOff() { return store.get('pcOff', false); }
 function setPcOff(v) { store.set('pcOff', !!v); }
 
 module.exports = {
-  getStatus, setState, setStateSync, sendOffUdpFast, checkUpdate, runUpdate, lampHost, setLampHost,
-  getPcOn, setPcOn, getPcOff, setPcOff
+  getStatus, setState, setStateSync, sendOffUdpFast, checkUpdate, runUpdate, uploadFirmwareFile,
+  lampHost, setLampHost, getPcOn, setPcOn, getPcOff, setPcOff
 };

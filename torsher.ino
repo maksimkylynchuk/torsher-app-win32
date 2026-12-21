@@ -52,6 +52,7 @@
 #include <WebServer.h>
 #include <ESPmDNS.h>
 #include <WiFiUdp.h>
+#include <Update.h>
 
 // ====== РЕЖИМ ======
 // 1 = ТЕСТ на умной ленте WS2815, 0 = ЛАМПА (два AO3400)
@@ -64,7 +65,7 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.5";
+const char *FW_VERSION = "1.6";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
 const int   API_PORT   = 8080;          // сюда стучится программа на компьютере
 // Отдельный предельно быстрый способ выключить лампу — один UDP-пакет без
@@ -74,6 +75,7 @@ const int   API_PORT   = 8080;          // сюда стучится прогр�
 // в приложении). Отправка UDP — один системный вызов, почти мгновенно.
 const int   OFF_UDP_PORT = 4210;
 const char *OFF_UDP_MAGIC = "TORSHER-OFF";
+const char *OTA_PASSWORD = "123321";   // и для Arduino IDE OTA, и для заливки .bin из программы
 // Замени ИМЯ_НА_GITHUB на свой логин. Репозиторий должен быть публичным.
 const char *UPDATE_VERSION_URL = "https://raw.githubusercontent.com/ИМЯ_НА_GITHUB/torsher-fw/main/version.txt";
 const char *UPDATE_BIN_URL     = "https://github.com/ИМЯ_НА_GITHUB/torsher-fw/releases/latest/download/torsher.bin";
@@ -397,6 +399,7 @@ struct ModeSwitch : Service::Switch {
 //   POST /api/set            <- любой набор ключей: {"on":bool}, {"bright":1..100}, {"kelvin":2700..6500}
 //   POST /api/update/check   -> {"available":bool,"version":".."}
 //   POST /api/update/run     -> {"ok":true}, само обновление запускается в loop()
+//   POST /api/ota?pwd=123321 <- тело: сырые байты .bin — заливка прошивки файлом из программы
 WebServer httpApi(API_PORT);
 WiFiUDP offUdp;
 Lamp *g_lamp = nullptr;
@@ -472,6 +475,39 @@ void apiUpdateRun() {
   if (g_lamp) g_lamp->updateRequested = true;
 }
 
+// ---------- обновление прошивки файлом прямо из программы на компьютере ----------
+// POST /api/ota?pwd=123321  <- тело запроса: сырые байты скомпилированного .bin
+// Так же, как Arduino IDE льёт прошивку по сети, только роль "заливающего"
+// теперь у приложения Floor Lamp, а не у Arduino IDE. Пароль — тот же самый,
+// что и для OTA из Arduino IDE (см. homeSpan.enableOTA ниже).
+bool g_otaAuthOk = false;
+
+void apiOtaUpload() {
+  HTTPUpload &upload = httpApi.upload();
+  if (upload.status == UPLOAD_FILE_START) {
+    g_otaAuthOk = (httpApi.arg("pwd") == String(OTA_PASSWORD));
+    if (!g_otaAuthOk) { Serial.println("[ОБНОВЛЕНИЕ] неверный пароль, отклонено"); return; }
+    Serial.printf("[ОБНОВЛЕНИЕ] заливка файла: %s\n", upload.filename.c_str());
+    if (!Update.begin(UPDATE_SIZE_UNKNOWN)) Update.printError(Serial);
+  } else if (upload.status == UPLOAD_FILE_WRITE) {
+    if (!g_otaAuthOk) return;
+    if (Update.write(upload.buf, upload.currentSize) != upload.currentSize) Update.printError(Serial);
+  } else if (upload.status == UPLOAD_FILE_END) {
+    if (!g_otaAuthOk) return;
+    if (Update.end(true)) Serial.printf("[ОБНОВЛЕНИЕ] успешно, %u байт\n", upload.totalSize);
+    else Update.printError(Serial);
+  }
+}
+
+void apiOtaComplete() {
+  apiCors();
+  if (!g_otaAuthOk) { httpApi.send(401, "application/json", "{\"error\":\"bad password\"}"); return; }
+  bool ok = !Update.hasError();
+  httpApi.send(ok ? 200 : 500, "application/json", ok ? "{\"ok\":true}" : "{\"ok\":false}");
+  g_otaAuthOk = false;
+  if (ok) { delay(300); ESP.restart(); }
+}
+
 void apiOptions() {
   apiCors();
   httpApi.sendHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
@@ -493,7 +529,7 @@ void setup() {
 
   homeSpan.setApSSID("Torsher-Setup");
   homeSpan.setApPassword("torsher123");
-  homeSpan.enableOTA("123321");                               // прошивка по Wi-Fi из Arduino IDE
+  homeSpan.enableOTA(OTA_PASSWORD);                            // прошивка по Wi-Fi из Arduino IDE
   homeSpan.setSketchVersion(FW_VERSION);
   homeSpan.begin(Category::Lighting, "Floor Lamp");
 
@@ -536,6 +572,7 @@ void setup() {
   httpApi.on("/api/set", HTTP_OPTIONS, apiOptions);
   httpApi.on("/api/update/check", HTTP_POST, apiUpdateCheck);
   httpApi.on("/api/update/run", HTTP_POST, apiUpdateRun);
+  httpApi.on("/api/ota", HTTP_POST, apiOtaComplete, apiOtaUpload);
   httpApi.begin();
   Serial.printf("[ЛАМПА] локальный API на порту %d\n", API_PORT);
 

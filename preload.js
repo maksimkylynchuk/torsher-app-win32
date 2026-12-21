@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('lampApi', {
   setState: (partial) => ipcRenderer.invoke('lamp:setState', partial),
   checkUpdate: () => ipcRenderer.invoke('lamp:checkUpdate'),
   runUpdate: () => ipcRenderer.invoke('lamp:runUpdate'),
+  uploadFirmware: () => ipcRenderer.invoke('lamp:uploadFirmware'),
   getHost: () => ipcRenderer.invoke('lamp:getHost'),
   setHost: (host) => ipcRenderer.invoke('lamp:setHost', host),
   getPcOn: () => ipcRenderer.invoke('lamp:getPcOn'),
@@ -12,6 +13,7 @@ contextBridge.exposeInMainWorld('lampApi', {
   getPcOff: () => ipcRenderer.invoke('lamp:getPcOff'),
   setPcOff: (v) => ipcRenderer.invoke('lamp:setPcOff', v),
   onStatus: (cb) => ipcRenderer.on('lamp:status', (e, status) => cb(status)),
+  onOtaStage: (cb) => ipcRenderer.on('lamp:otaStage', (e, stage) => cb(stage)),
 
   getAutostart: () => ipcRenderer.invoke('app:getAutostart'),
   setAutostart: (v) => ipcRenderer.invoke('app:setAutostart', v),
