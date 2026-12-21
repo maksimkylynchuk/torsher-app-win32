@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage, dialog } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage, dialog, powerMonitor } = require('electron');
 const path = require('path');
 const lamp = require('./lamp');
 const { autoUpdater } = require('electron-updater');
@@ -151,6 +151,18 @@ app.whenReady().then(() => {
 
   checkForAppUpdate();
   setInterval(checkForAppUpdate, 4 * 60 * 60 * 1000); // и дальше раз в 4 часа
+
+  // "Включать лампу вместе с ПК" — программа стартует при входе в Windows
+  // (автозапуск), и если флаг включён, сразу шлёт команду "включить".
+  if (lamp.getPcOn()) lamp.setState({ on: true });
+});
+
+// "Выключать лампу при выключении ПК" — ловим системное выключение/
+// перезагрузку (не закрытие самой программы) и, если включено, гасим лампу.
+// Windows даёт на это совсем немного времени, поэтому команда шлётся сразу,
+// без ожидания ответа.
+powerMonitor.on('shutdown', () => {
+  if (lamp.getPcOff()) lamp.setState({ on: false });
 });
 
 app.on('window-all-closed', (e) => e.preventDefault()); // живём в трее
@@ -161,6 +173,10 @@ ipcMain.handle('lamp:checkUpdate', () => lamp.checkUpdate());
 ipcMain.handle('lamp:runUpdate', () => lamp.runUpdate());
 ipcMain.handle('lamp:getHost', () => lamp.lampHost());
 ipcMain.handle('lamp:setHost', (e, host) => lamp.setLampHost(host));
+ipcMain.handle('lamp:getPcOn', () => lamp.getPcOn());
+ipcMain.handle('lamp:setPcOn', (e, v) => lamp.setPcOn(v));
+ipcMain.handle('lamp:getPcOff', () => lamp.getPcOff());
+ipcMain.handle('lamp:setPcOff', (e, v) => lamp.setPcOff(v));
 
 ipcMain.handle('app:getAutostart', () => app.getLoginItemSettings().openAtLogin);
 ipcMain.handle('app:setAutostart', (e, value) => {

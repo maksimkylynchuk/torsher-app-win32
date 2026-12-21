@@ -24,14 +24,21 @@ function nearestPreset(k) {
   KELVIN_PRESETS.forEach((pk, i) => { const d = Math.abs(k - pk); if (d < bd) { bd = d; bi = i; } });
   return { i: bi, preset: KELVIN_PRESETS[bi], d: bd };
 }
+// Подсветка точки — только когда значение РОВНО на ней (реально
+// примагнитилось), а не просто "ближайшая" точка на шкале.
+function exactPresetIndex(k) {
+  return KELVIN_PRESETS.indexOf(k);
+}
 
 function renderKelvinScale() {
   const dotsWrap = el('kelvinDots');
   const labelsWrap = el('kelvinLabels');
   dotsWrap.innerHTML = '';
   labelsWrap.innerHTML = '';
-  const { i: idx } = nearestPreset(state.kelvin);
-  const lefts = ['12px', 'calc(12px + (100% - 24px) / 3)', 'calc(12px + (100% - 24px) * 2 / 3)', 'calc(100% - 12px)'];
+  const idx = exactPresetIndex(state.kelvin);
+  // Позиции точек — по их РЕАЛЬНОМУ месту на шкале 2700..6500K (не поровну!),
+  // иначе подписи не совпадают с местом, где ползунок на самом деле магнитится.
+  const lefts = KELVIN_PRESETS.map((k) => `calc(12px + (100% - 24px) * ${kelvinToPct(k) / 100})`);
   const aligns = ['flex-start', 'center', 'center', 'flex-end'];
   const margins = ['0 0 0 11px', '0', '0', '0 11px 0 0'];
 
@@ -175,6 +182,14 @@ async function refreshDeviceScreen() {
   const autostart = await window.lampApi.getAutostart();
   el('autoSwitch').classList.toggle('on', autostart);
   el('autoSwitch').setAttribute('aria-pressed', String(autostart));
+
+  const pcOn = await window.lampApi.getPcOn();
+  el('pcOnSwitch').classList.toggle('on', pcOn);
+  el('pcOnSwitch').setAttribute('aria-pressed', String(pcOn));
+
+  const pcOff = await window.lampApi.getPcOff();
+  el('pcOffSwitch').classList.toggle('on', pcOff);
+  el('pcOffSwitch').setAttribute('aria-pressed', String(pcOff));
 }
 
 el('fwBtn').addEventListener('click', async () => {
@@ -198,10 +213,18 @@ el('fwBtn').addEventListener('click', async () => {
   }
 });
 
-el('pcOnSwitch').addEventListener('click', () => {
-  const on = !el('pcOnSwitch').classList.contains('on');
-  el('pcOnSwitch').classList.toggle('on', on);
-  el('pcOnSwitch').setAttribute('aria-pressed', String(on));
+el('pcOnSwitch').addEventListener('click', async () => {
+  const next = !el('pcOnSwitch').classList.contains('on');
+  await window.lampApi.setPcOn(next);
+  el('pcOnSwitch').classList.toggle('on', next);
+  el('pcOnSwitch').setAttribute('aria-pressed', String(next));
+});
+
+el('pcOffSwitch').addEventListener('click', async () => {
+  const next = !el('pcOffSwitch').classList.contains('on');
+  await window.lampApi.setPcOff(next);
+  el('pcOffSwitch').classList.toggle('on', next);
+  el('pcOffSwitch').setAttribute('aria-pressed', String(next));
 });
 
 el('autoSwitch').addEventListener('click', async () => {

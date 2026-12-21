@@ -164,4 +164,14 @@ async function runUpdate() {
   return false;
 }
 
-module.exports = { getStatus, setState, checkUpdate, runUpdate, lampHost, setLampHost };
+// Настройки "включать/выключать лампу вместе с ПК" — просто пара
+// персистентных флагов, используются из main.js.
+function getPcOn() { return store.get('pcOn', false); }
+function setPcOn(v) { store.set('pcOn', !!v); }
+function getPcOff() { return store.get('pcOff', false); }
+function setPcOff(v) { store.set('pcOff', !!v); }
+
+module.exports = {
+  getStatus, setState, checkUpdate, runUpdate, lampHost, setLampHost,
+  getPcOn, setPcOn, getPcOff, setPcOff
+};
