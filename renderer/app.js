@@ -212,7 +212,7 @@ window.lampApi.onStatus((status) => {
     state.bright = status.bright;
     state.kelvin = status.kelvin;
     state.fw = status.fw || state.fw;
-    state.ip = status.ip || state.ip;
+    state.ip = status.ip || status.ip;
     state.ssid = status.ssid || state.ssid;
   } else {
     state.online = false;
@@ -220,4 +220,20 @@ window.lampApi.onStatus((status) => {
   render();
 });
 
+// ----- Высота окна под реальный контент -----
+// Окно не заводится на фиксированную высоту: то, что видно (главный экран
+// или экран настроек с раскрытыми блоками), каждый раз измеряется и окно
+// подгоняется под него, иначе снизу/сверху остаётся пустое место.
+const DRAG_H = 18;
+let lastReportedH = 0;
+function reportSize() {
+  const h = Math.ceil(el('root').getBoundingClientRect().height) + DRAG_H;
+  if (Math.abs(h - lastReportedH) < 2) return;
+  lastReportedH = h;
+  window.lampApi.resizeWindow(h);
+}
+new ResizeObserver(() => reportSize()).observe(el('root'));
+window.addEventListener('DOMContentLoaded', reportSize);
+
 render();
+reportSize();

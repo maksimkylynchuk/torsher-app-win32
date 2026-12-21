@@ -12,5 +12,6 @@ contextBridge.exposeInMainWorld('lampApi', {
   getAutostart: () => ipcRenderer.invoke('app:getAutostart'),
   setAutostart: (v) => ipcRenderer.invoke('app:setAutostart', v),
   hideWindow: () => ipcRenderer.invoke('app:hideWindow'),
-  quit: () => ipcRenderer.invoke('app:quit')
+  quit: () => ipcRenderer.invoke('app:quit'),
+  resizeWindow: (height) => ipcRenderer.invoke('app:resizeWindow', height)
 });

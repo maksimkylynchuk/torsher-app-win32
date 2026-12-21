@@ -5,6 +5,7 @@ const lamp = require('./lamp');
 let win = null;
 let tray = null;
 let pollTimer = null;
+let lastTrayBounds = null;
 
 const WIN_WIDTH = 380; // ровно ширина карточки из дизайна, без лишних полей
 
@@ -15,7 +16,7 @@ function iconPath() {
 function createWindow() {
   win = new BrowserWindow({
     width: WIN_WIDTH,
-    height: 620,
+    height: 400, // стартовая высота, дальше окно подстраивается под контент само
     show: false,
     frame: false,
     resizable: false,
@@ -52,9 +53,23 @@ function positionWindowBottomRight(bounds) {
 function toggleWindow() {
   if (win.isVisible()) { win.hide(); return; }
   const bounds = tray.getBounds();
+  lastTrayBounds = bounds;
   positionWindowBottomRight(bounds);
   win.show();
   win.focus();
+}
+
+// Контент меняет высоту (главный экран / экран настроек, развёрнутые блоки),
+// поэтому высота окна подстраивается под реальный контент, а не зашита жёстко —
+// иначе снизу остаётся пустое пространство или наоборот обрезается содержимое.
+function resizeToContent(height) {
+  if (!win) return;
+  const h = Math.max(200, Math.min(900, Math.round(height)));
+  const [w] = win.getSize();
+  if (w !== WIN_WIDTH || win.getSize()[1] !== h) {
+    win.setSize(WIN_WIDTH, h, false);
+  }
+  positionWindowBottomRight(lastTrayBounds);
 }
 
 function createTray() {
@@ -108,3 +123,4 @@ ipcMain.handle('app:setAutostart', (e, value) => {
 });
 ipcMain.handle('app:hideWindow', () => win && win.hide());
 ipcMain.handle('app:quit', () => app.quit());
+ipcMain.handle('app:resizeWindow', (e, height) => resizeToContent(height));
