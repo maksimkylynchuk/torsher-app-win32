@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage, dialog, powerMonitor, Notification } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage, dialog, Notification } = require('electron');
 const path = require('path');
 const lamp = require('./lamp');
 const { autoUpdater } = require('electron-updater');
@@ -52,6 +52,19 @@ function createWindow() {
   });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.on('blur', () => { if (!win.webContents.isDevToolsOpened()) win.hide(); });
+
+  // "Выключать лампу при выключении ПК". ВАЖНО: powerMonitor.on('shutdown')
+  // (как было раньше) в Electron в принципе не поддерживается на Windows —
+  // только на Linux/macOS, поэтому раньше это вообще никогда не срабатывало,
+  // дело было не в таймауте. Настоящее windows-событие — session-end
+  // (WM_ENDSESSION) на самом окне. У него нет preventDefault()/отсрочки —
+  // ОС уже решила завершать сессию, — так что шлём команду лампе СИНХРОННО
+  // (setStateSync, см. lamp.js), чтобы максимально успеть до завершения
+  // процесса. query-session-end регистрируем тоже на случай, если версия
+  // Electron его поддерживает — тогда есть и преимущество preventDefault().
+  const onSessionEnd = () => { if (lamp.getPcOff()) lamp.setStateSync({ on: false }); };
+  win.on('session-end', onSessionEnd);
+  win.on('query-session-end', onSessionEnd);
 }
 
 // Иконка в трее может быть видимой или спрятанной в стрелочке "^" — её
@@ -217,23 +230,9 @@ app.whenReady().then(() => {
   if (lamp.getPcOn()) lamp.setState({ on: true });
 });
 
-// "Выключать лампу при выключении ПК" — ловим системное выключение/
-// перезагрузку (не закрытие самой программы) и, если включено, гасим лампу.
-// Важно: без preventDefault() Windows не даёт процессу ВООБЩЕ никакого
-// времени — убивает его сразу после этого обработчика, и сетевой запрос
-// к лампе просто не успевает уйти (это и была причина, что не работало).
-// preventDefault() просит ОС ненадолго отложить выключение, пока мы сами
-// не вызовем app.quit() — с защитой по таймауту на случай, если лампа
-// недоступна и запрос зависнет.
-powerMonitor.on('shutdown', (e) => {
-  if (!lamp.getPcOff()) return;
-  e.preventDefault();
-  const finish = () => app.quit();
-  Promise.race([
-    lamp.setState({ on: false }).catch(() => {}),
-    new Promise((resolve) => setTimeout(resolve, 3000)),
-  ]).then(finish);
-});
+// Обработка "выключать лампу при выключении ПК" теперь в createWindow()
+// (через win.on('session-end', ...) — настоящее windows-событие; см.
+// комментарий там, почему powerMonitor.on('shutdown') для этого не годился).
 
 app.on('window-all-closed', (e) => e.preventDefault()); // живём в трее
 

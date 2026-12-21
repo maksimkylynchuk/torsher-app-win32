@@ -136,6 +136,38 @@ async function setState(partial) {
   return false;
 }
 
+// Для события выключения ПК (см. main.js): обычный setState() слишком
+// медленный (сначала mDNS-резолвинг, потом fetch с таймаутом) — Windows не
+// даёт на выключение сессии время ждать всё это. Здесь берём сразу
+// последний известный IP лампы (без резолвинга) и шлём запрос СИНХРОННО —
+// блокирующий вызов, но это единственный надёжный способ успеть до того,
+// как ОС убьёт процесс. Пробуем curl.exe (есть в Windows 10/11 из коробки),
+// а если его вдруг нет — PowerShell как запасной вариант.
+function setStateSync(partial, timeoutMs = 1200) {
+  const host = store.get('lampLastIp', null) || lampHost();
+  if (!host) return false;
+  const { execFileSync } = require('child_process');
+  const url = `${baseUrl(host)}/api/set`;
+  const body = JSON.stringify(partial);
+  try {
+    execFileSync('curl', [
+      '-s', '-m', String(Math.max(1, Math.ceil(timeoutMs / 1000))),
+      '-X', 'POST', '-H', 'Content-Type: application/json', '-d', body, url
+    ], { timeout: timeoutMs, windowsHide: true, stdio: 'ignore' });
+    return true;
+  } catch (e) {
+    try {
+      execFileSync('powershell', [
+        '-NoProfile', '-Command',
+        `Invoke-WebRequest -Uri '${url}' -Method POST -ContentType 'application/json' -Body '${body}' -TimeoutSec ${Math.max(1, Math.ceil(timeoutMs / 1000))} | Out-Null`
+      ], { timeout: timeoutMs + 500, windowsHide: true, stdio: 'ignore' });
+      return true;
+    } catch (e2) {
+      return false;
+    }
+  }
+}
+
 async function checkUpdate() {
   for (const host of await candidateHosts()) {
     try {
@@ -172,6 +204,6 @@ function getPcOff() { return store.get('pcOff', false); }
 function setPcOff(v) { store.set('pcOff', !!v); }
 
 module.exports = {
-  getStatus, setState, checkUpdate, runUpdate, lampHost, setLampHost,
+  getStatus, setState, setStateSync, checkUpdate, runUpdate, lampHost, setLampHost,
   getPcOn, setPcOn, getPcOff, setPcOff
 };
