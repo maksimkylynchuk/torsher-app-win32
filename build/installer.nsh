@@ -15,5 +15,10 @@
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "torsher-control"
   DeleteRegValue HKLM "Software\Microsoft\Windows\CurrentVersion\Run" "Floor Lamp"
   DeleteRegValue HKLM "Software\Microsoft\Windows\CurrentVersion\Run" "torsher-control"
+  ; "electron.app.Floor Lamp" — служебное имя, которое Electron подставляет
+  ; при запуске НЕПАКОВАННОЙ версии (напрямую из исходников, electron .),
+  ; а не через поставленный инсталлятором .exe.
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "electron.app.Floor Lamp"
+  DeleteRegValue HKLM "Software\Microsoft\Windows\CurrentVersion\Run" "electron.app.Floor Lamp"
   Delete "$SMSTARTUP\Floor Lamp.lnk"
 !macroend
