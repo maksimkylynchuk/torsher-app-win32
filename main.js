@@ -11,6 +11,9 @@ let lastStatus = null; // для пункта меню "Включить/Вык�
 
 const WIN_WIDTH = 380; // ровно ширина карточки из дизайна, без лишних полей
 
+// Нужно для корректной работы уведомлений/автозапуска/группировки в Windows.
+if (process.platform === 'win32') app.setAppUserModelId('com.maksim.torsher');
+
 function iconPath() {
   return path.join(__dirname, 'build', 'icon.png');
 }
@@ -116,8 +119,10 @@ autoUpdater.autoDownload = true;
 autoUpdater.autoInstallOnAppQuit = true;
 
 function notify(title, body) {
-  if (!Notification.isSupported()) return;
-  new Notification({ title, body }).show();
+  // Было через Notification (системный тост), но на Windows тост часто
+  // не показывается без привязки AppUserModelID к ярлыку — обычное
+  // диалоговое окно работает гарантированно и везде.
+  dialog.showMessageBox({ type: 'info', title, message: body, buttons: ['Ок'] }).catch(() => {});
 }
 
 // Ручная проверка (из меню трея) должна показать результат, даже если
