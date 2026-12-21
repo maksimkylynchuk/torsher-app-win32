@@ -37,6 +37,10 @@
     height: 34px; padding: 0 12px; border-radius: 7px;
     font-size: 13.5px; font-weight: 500; color: var(--text);
     cursor: pointer; user-select: none; white-space: nowrap;
+    /* Подстраховка: если на какой-то системе (другой рендеринг шрифта,
+       масштаб экрана) текст всё равно окажется чуть шире окна — пусть
+       аккуратно обрежется многоточием, а не вылезет за пределы окна. */
+    overflow: hidden; text-overflow: ellipsis;
   }
   .item:hover { background: var(--hover); }
   .item.disabled { color: var(--muted); cursor: default; }
