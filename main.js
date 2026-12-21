@@ -34,10 +34,22 @@ function createWindow() {
 function positionWindowNearTray(bounds) {
   const display = screen.getDisplayNearestPoint({ x: bounds.x, y: bounds.y });
   const { workArea } = display;
-  const x = Math.round(Math.min(Math.max(bounds.x - WIN_WIDTH / 2, workArea.x), workArea.x + workArea.width - WIN_WIDTH));
-  const y = Math.round(workArea.y + workArea.height - win.getBounds().height - 8 < bounds.y
-    ? bounds.y + bounds.height + 4
-    : workArea.y + workArea.height - win.getBounds().height - 8);
+  const winBounds = win.getBounds();
+
+  const x = Math.round(Math.min(
+    Math.max(bounds.x + bounds.width / 2 - WIN_WIDTH / 2, workArea.x),
+    workArea.x + workArea.width - WIN_WIDTH
+  ));
+
+  // Иконка трея ниже середины рабочей области -> таскбар снизу -> окно СТАВИМ ВЫШЕ иконки.
+  // Иконка выше середины -> таскбар сверху -> окно ставим ниже иконки.
+  const taskbarAtBottom = bounds.y > workArea.y + workArea.height / 2;
+  let y = taskbarAtBottom
+    ? bounds.y - winBounds.height - 8
+    : bounds.y + bounds.height + 8;
+
+  y = Math.round(Math.min(Math.max(y, workArea.y), workArea.y + workArea.height - winBounds.height));
+
   win.setPosition(x, y, false);
 }
 
