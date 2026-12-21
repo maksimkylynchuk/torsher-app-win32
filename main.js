@@ -62,7 +62,15 @@ function createWindow() {
   // (setStateSync, см. lamp.js), чтобы максимально успеть до завершения
   // процесса. query-session-end регистрируем тоже на случай, если версия
   // Electron его поддерживает — тогда есть и преимущество preventDefault().
-  const onSessionEnd = () => { if (lamp.getPcOff()) lamp.setStateSync({ on: false }); };
+  const onSessionEnd = () => {
+    if (!lamp.getPcOff()) return;
+    // Сначала самый быстрый вариант (один UDP-пакет, без процесса и без
+    // TCP) — это основной путь. HTTP следом — просто подстраховка, вдруг
+    // порт 4210 закрыт файрволом; если быстрый вариант уже сработал, лишняя
+    // команда "выключить" лампе не повредит.
+    lamp.sendOffUdpFast();
+    lamp.setStateSync({ on: false });
+  };
   win.on('session-end', onSessionEnd);
   win.on('query-session-end', onSessionEnd);
 }

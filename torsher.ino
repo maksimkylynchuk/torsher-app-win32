@@ -51,6 +51,7 @@
 #include <Preferences.h>
 #include <WebServer.h>
 #include <ESPmDNS.h>
+#include <WiFiUdp.h>
 
 // ====== РЕЖИМ ======
 // 1 = ТЕСТ на умной ленте WS2815, 0 = ЛАМПА (два AO3400)
@@ -63,9 +64,16 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.4";
+const char *FW_VERSION = "1.5";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
 const int   API_PORT   = 8080;          // сюда стучится программа на компьютере
+// Отдельный предельно быстрый способ выключить лампу — один UDP-пакет без
+// TCP-рукопожатия, JSON и ожидания ответа. Нужен для момента выключения ПК:
+// обычный HTTP-запрос может не успеть физически уйти с компьютера за то
+// крошечное время, что Windows даёт процессу перед завершением (см. main.js
+// в приложении). Отправка UDP — один системный вызов, почти мгновенно.
+const int   OFF_UDP_PORT = 4210;
+const char *OFF_UDP_MAGIC = "TORSHER-OFF";
 // Замени ИМЯ_НА_GITHUB на свой логин. Репозиторий должен быть публичным.
 const char *UPDATE_VERSION_URL = "https://raw.githubusercontent.com/ИМЯ_НА_GITHUB/torsher-fw/main/version.txt";
 const char *UPDATE_BIN_URL     = "https://github.com/ИМЯ_НА_GITHUB/torsher-fw/releases/latest/download/torsher.bin";
@@ -390,7 +398,23 @@ struct ModeSwitch : Service::Switch {
 //   POST /api/update/check   -> {"available":bool,"version":".."}
 //   POST /api/update/run     -> {"ok":true}, само обновление запускается в loop()
 WebServer httpApi(API_PORT);
+WiFiUDP offUdp;
 Lamp *g_lamp = nullptr;
+
+// Проверить, не пришёл ли "выключающий" UDP-пакет, и если да — сразу же
+// погасить лампу. Вызывается из loop() на каждом обороте, парсинг пакета —
+// дешёвая операция.
+void pollOffUdp() {
+  int size = offUdp.parsePacket();
+  if (size <= 0) return;
+  char buf[32];
+  int len = offUdp.read(buf, sizeof(buf) - 1);
+  if (len <= 0) return;
+  buf[len] = '\0';
+  if (g_lamp && strcmp(buf, OFF_UDP_MAGIC) == 0) {
+    g_lamp->power->setVal(false);
+  }
+}
 
 void apiCors() {
   httpApi.sendHeader("Access-Control-Allow-Origin", "*");
@@ -515,10 +539,14 @@ void setup() {
   httpApi.begin();
   Serial.printf("[ЛАМПА] локальный API на порту %d\n", API_PORT);
 
+  offUdp.begin(OFF_UDP_PORT);
+  Serial.printf("[ЛАМПА] быстрое выключение по UDP на порту %d\n", OFF_UDP_PORT);
+
   Serial.printf("[ЛАМПА] прошивка версии %s\n", FW_VERSION);
 }
 
 void loop() {
   homeSpan.poll();
   httpApi.handleClient();
+  pollOffUdp();
 }

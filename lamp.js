@@ -136,13 +136,30 @@ async function setState(partial) {
   return false;
 }
 
-// Для события выключения ПК (см. main.js): обычный setState() слишком
-// медленный (сначала mDNS-резолвинг, потом fetch с таймаутом) — Windows не
-// даёт на выключение сессии время ждать всё это. Здесь берём сразу
-// последний известный IP лампы (без резолвинга) и шлём запрос СИНХРОННО —
-// блокирующий вызов, но это единственный надёжный способ успеть до того,
-// как ОС убьёт процесс. Пробуем curl.exe (есть в Windows 10/11 из коробки),
-// а если его вдруг нет — PowerShell как запасной вариант.
+// Для события выключения ПК (см. main.js) — самый быстрый возможный способ:
+// один UDP-пакет напрямую с прошивкой (см. torsher.ino, OFF_UDP_PORT), без
+// запуска отдельного процесса (curl/powershell тратят время на свой
+// собственный старт — иногда сотни миллисекунд, которых при выключении
+// сессии Windows может просто не быть) и без TCP-рукопожатия/JSON. Это
+// fire-and-forget: ответа не ждём и не можем ждать.
+function sendOffUdpFast() {
+  const host = store.get('lampLastIp', null) || lampHost();
+  if (!host) return;
+  try {
+    const dgram = require('dgram');
+    const sock = dgram.createSocket('udp4');
+    const msg = Buffer.from('TORSHER-OFF');
+    sock.send(msg, 0, msg.length, 4210, host, () => {
+      try { sock.close(); } catch (e) {}
+    });
+  } catch (e) {
+    // молча — это лучшая попытка, а не гарантия
+  }
+}
+
+// Запасной путь (HTTP, через curl/PowerShell) — медленнее UDP, но оставляем
+// как резерв на случай, если порт 4210 почему-то заблокирован файрволом.
+// Тоже синхронный/блокирующий вызов, чтобы успеть до завершения процесса.
 function setStateSync(partial, timeoutMs = 1200) {
   const host = store.get('lampLastIp', null) || lampHost();
   if (!host) return false;
@@ -204,6 +221,6 @@ function getPcOff() { return store.get('pcOff', false); }
 function setPcOff(v) { store.set('pcOff', !!v); }
 
 module.exports = {
-  getStatus, setState, setStateSync, checkUpdate, runUpdate, lampHost, setLampHost,
+  getStatus, setState, setStateSync, sendOffUdpFast, checkUpdate, runUpdate, lampHost, setLampHost,
   getPcOn, setPcOn, getPcOff, setPcOff
 };
