@@ -248,6 +248,11 @@ ipcMain.handle('lamp:getStatus', () => lamp.getStatus());
 ipcMain.handle('lamp:setState', (e, partial) => lamp.setState(partial));
 ipcMain.handle('lamp:checkUpdate', () => lamp.checkUpdate());
 ipcMain.handle('lamp:runUpdate', () => lamp.runUpdate());
+ipcMain.handle('lamp:updateFirmwareFromGithub', async () => {
+  const sendStage = (s) => { if (win && !win.isDestroyed()) win.webContents.send('lamp:otaStage', s); };
+  sendStage('downloading');
+  return lamp.downloadAndUploadLatestFirmware(sendStage);
+});
 ipcMain.handle('lamp:uploadFirmware', async () => {
   const result = await dialog.showOpenDialog(win, {
     title: 'Выбери файл прошивки (.bin)',

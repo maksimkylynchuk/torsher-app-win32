@@ -221,19 +221,42 @@ el('fwBtn').addEventListener('click', async () => {
   }
 });
 
+let fwBusy = false;
+let fwActiveBtn = null;
+
 window.lampApi.onOtaStage((stage) => {
-  if (stage === 'uploading') el('fwUploadBtn').textContent = 'Заливаю прошивку на лампу...';
+  if (!fwActiveBtn) return;
+  if (stage === 'downloading') fwActiveBtn.textContent = 'Скачиваю прошивку с GitHub...';
+  else if (stage === 'uploading') fwActiveBtn.textContent = 'Заливаю прошивку на лампу...';
 });
 
-let fwUploading = false;
-el('fwUploadBtn').addEventListener('click', async () => {
-  if (fwUploading) return;
-  fwUploading = true;
+el('fwGithubBtn').addEventListener('click', async () => {
+  if (fwBusy) return;
+  fwBusy = true;
+  fwActiveBtn = el('fwGithubBtn');
   el('fwUploadStatus').textContent = '';
-  el('fwUploadBtn').textContent = 'Открываю выбор файла...';
+  fwActiveBtn.textContent = 'Проверяю новую версию...';
+  const r = await window.lampApi.updateFirmwareFromGithub();
+  fwBusy = false;
+  fwActiveBtn.textContent = 'Обновить прошивку лампы';
+  fwActiveBtn = null;
+  if (r.ok) {
+    el('fwUploadStatus').textContent = `Готово — залита версия ${r.version}, лампа перезагружается`;
+  } else {
+    el('fwUploadStatus').textContent = 'Не получилось: ' + (r.error || 'неизвестная ошибка');
+  }
+});
+
+el('fwUploadBtn').addEventListener('click', async () => {
+  if (fwBusy) return;
+  fwBusy = true;
+  fwActiveBtn = el('fwUploadBtn');
+  el('fwUploadStatus').textContent = '';
+  fwActiveBtn.textContent = 'Открываю выбор файла...';
   const r = await window.lampApi.uploadFirmware();
-  fwUploading = false;
-  el('fwUploadBtn').textContent = 'Обновить из файла (.bin)';
+  fwBusy = false;
+  fwActiveBtn.textContent = 'Залить свой файл (.bin)';
+  fwActiveBtn = null;
   if (r.canceled) return;
   if (r.ok) {
     el('fwUploadStatus').textContent = 'Готово — лампа перезагружается с новой прошивкой';

@@ -218,6 +218,58 @@ async function runUpdate() {
 // Arduino IDE. Прошивка может весить ~1-1.5 МБ, так что таймаут побольше.
 const OTA_PASSWORD = '123321';
 
+// Репозиторий, куда GitHub Actions выкладывает собранные .bin (релизы с
+// тегом "firmware-x.y") — тот же репозиторий, что и у самой программы.
+const FW_GITHUB_OWNER = 'maksimkylynchuk';
+const FW_GITHUB_REPO = 'torsher-app-win32';
+
+// Найти свежий релиз прошивки на GitHub и скачать его .bin во временный
+// файл, без участия Arduino IDE и без ручного выбора файла пользователем.
+async function fetchLatestFirmwareAsset() {
+  const res = await withTimeout((signal) =>
+    fetch(`https://api.github.com/repos/${FW_GITHUB_OWNER}/${FW_GITHUB_REPO}/releases`, {
+      headers: { Accept: 'application/vnd.github+json' },
+      signal
+    }), 8000
+  );
+  if (!res.ok) throw new Error(`GitHub ответил ошибкой (${res.status})`);
+  const releases = await res.json();
+  const fwReleases = releases
+    .filter((r) => typeof r.tag_name === 'string' && r.tag_name.startsWith('firmware-'))
+    .sort((a, b) => new Date(b.published_at || b.created_at) - new Date(a.published_at || a.created_at));
+  if (!fwReleases.length) throw new Error('На GitHub ещё нет ни одного релиза прошивки');
+  const latest = fwReleases[0];
+  const asset = (latest.assets || []).find((a) => a.name === 'torsher.bin');
+  if (!asset) throw new Error('В последнем релизе нет файла torsher.bin');
+  return { version: latest.tag_name.replace(/^firmware-v?/, ''), url: asset.browser_download_url };
+}
+
+async function downloadAndUploadLatestFirmware(onStage) {
+  const emit = (s) => { try { if (onStage) onStage(s); } catch (e) {} };
+  let info;
+  try {
+    info = await fetchLatestFirmwareAsset();
+  } catch (e) {
+    return { ok: false, error: e.message || 'Не удалось получить список релизов' };
+  }
+  const os = require('os');
+  const path = require('path');
+  const fs = require('fs');
+  const tmpFile = path.join(os.tmpdir(), `torsher-${info.version}.bin`);
+  try {
+    const fileRes = await withTimeout((signal) => fetch(info.url, { signal }), 15000);
+    if (!fileRes.ok) return { ok: false, error: `Не удалось скачать прошивку (${fileRes.status})` };
+    const buf = Buffer.from(await fileRes.arrayBuffer());
+    fs.writeFileSync(tmpFile, buf);
+  } catch (e) {
+    return { ok: false, error: 'Не удалось скачать прошивку с GitHub' };
+  }
+  emit('uploading');
+  const result = await uploadFirmwareFile(tmpFile);
+  try { fs.unlinkSync(tmpFile); } catch (e) {}
+  return { ...result, version: info.version };
+}
+
 async function uploadFirmwareFile(filePath) {
   const fs = require('fs');
   const data = fs.readFileSync(filePath);
@@ -250,5 +302,5 @@ function setPcOff(v) { store.set('pcOff', !!v); }
 
 module.exports = {
   getStatus, setState, setStateSync, sendOffUdpFast, checkUpdate, runUpdate, uploadFirmwareFile,
-  lampHost, setLampHost, getPcOn, setPcOn, getPcOff, setPcOff
+  downloadAndUploadLatestFirmware, lampHost, setLampHost, getPcOn, setPcOn, getPcOff, setPcOff
 };
