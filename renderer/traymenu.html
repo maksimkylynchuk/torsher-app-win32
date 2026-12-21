@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Floor Lamp — меню</title>
+<style>
+  /* Та же палитра, что и в style.css основного окна — здесь не подключаем
+     его целиком, чтобы это окошко оставалось маленьким и самостоятельным. */
+  :root {
+    --bg: #0B0B0C;
+    --card: #161618;
+    --hover: #26262a;
+    --accent: #F5D547;
+    --text: #F4F4F5;
+    --muted: #8D8D93;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; width: 100%; height: 100%; background: transparent;
+    font-family: Inter, 'Segoe UI', sans-serif; overflow: hidden;
+  }
+  /* Меню в духе Telegram: один тёмный скруглённый блок, пункты вплотную
+     друг к другу БЕЗ разделительных линий — выделяется только сам пункт
+     под курсором, скруглённой подсветкой. */
+  #menu {
+    background: var(--card);
+    border-radius: 10px;
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+    border: 1px solid rgba(255,255,255,0.06);
+  }
+  .item {
+    display: flex; align-items: center;
+    height: 34px; padding: 0 12px; border-radius: 7px;
+    font-size: 13.5px; font-weight: 500; color: var(--text);
+    cursor: pointer; user-select: none; white-space: nowrap;
+  }
+  .item:hover { background: var(--hover); }
+  .item.disabled { color: var(--muted); cursor: default; }
+  .item.disabled:hover { background: transparent; }
+  .item.accent { color: var(--accent); }
+</style>
+</head>
+<body>
+  <div id="menu">
+    <div class="item" data-action="open">Открыть</div>
+    <div class="item" id="toggleItem" data-action="toggle">Включить лампу</div>
+    <div class="item" data-action="checkUpdate">Проверить обновление программы</div>
+    <div class="item" data-action="quit">Выход</div>
+  </div>
+<script src="traymenu.js"></script>
+</body>
+</html>

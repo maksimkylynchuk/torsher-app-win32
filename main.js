@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage, dialog, Notification } = require('electron');
+const { app, BrowserWindow, Tray, ipcMain, screen, nativeImage, dialog } = require('electron');
 const path = require('path');
 const lamp = require('./lamp');
 const { autoUpdater } = require('electron-updater');
@@ -124,38 +124,61 @@ function resizeToContent(height) {
   positionWindowBottomRight(lastTrayBounds);
 }
 
+// Своё окошко-меню вместо нативного Menu.buildFromTemplate — у нативного
+// контекстного меню в Windows нет способа перекрасить его в свои цвета
+// и убрать разделители между пунктами, а именно это и нужно (чтобы выглядело
+// как в Telegram: один тёмный блок, пункты вплотную, подсвечивается только
+// пункт под курсором, без линий-разделителей).
+const TRAY_MENU_W = 230;
+const TRAY_MENU_H = 152;
+let trayMenuWin = null;
+
+function createTrayMenuWindow() {
+  trayMenuWin = new BrowserWindow({
+    width: TRAY_MENU_W,
+    height: TRAY_MENU_H,
+    show: false,
+    frame: false,
+    transparent: true,
+    resizable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    backgroundColor: '#00000000',
+    webPreferences: {
+      preload: path.join(__dirname, 'traymenu-preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  trayMenuWin.loadFile(path.join(__dirname, 'renderer', 'traymenu.html'));
+  trayMenuWin.on('blur', () => { if (trayMenuWin && !trayMenuWin.isDestroyed()) trayMenuWin.hide(); });
+}
+
+function positionTrayMenu(bounds) {
+  const point = bounds ? { x: bounds.x + bounds.width / 2, y: bounds.y } : screen.getCursorScreenPoint();
+  const { workArea } = screen.getDisplayNearestPoint(point);
+  const margin = 8;
+  const x = Math.round(Math.min(
+    Math.max(point.x - TRAY_MENU_W / 2, workArea.x + margin),
+    workArea.x + workArea.width - TRAY_MENU_W - margin
+  ));
+  const y = Math.round(workArea.y + workArea.height - TRAY_MENU_H - margin);
+  trayMenuWin.setPosition(x, y, false);
+}
+
+function showTrayMenu(bounds) {
+  if (!trayMenuWin || trayMenuWin.isDestroyed()) createTrayMenuWindow();
+  positionTrayMenu(bounds);
+  trayMenuWin.show();
+  trayMenuWin.focus();
+}
+
 function createTray() {
   const image = nativeImage.createFromPath(iconPath());
   tray = new Tray(image.isEmpty() ? nativeImage.createEmpty() : image);
   tray.setToolTip('Floor Lamp');
   tray.on('click', toggleWindow);
-
-  function buildMenu() {
-    const online = !!(lastStatus && lastStatus.online !== false);
-    const isOn = !!(lastStatus && lastStatus.on);
-    return Menu.buildFromTemplate([
-      { label: 'Открыть', click: toggleWindow },
-      { type: 'separator' },
-      {
-        label: isOn ? 'Выключить лампу' : 'Включить лампу',
-        enabled: online,
-        click: () => {
-          const next = !isOn;
-          // Обновляем состояние для меню СРАЗУ, не дожидаясь очередного опроса
-          // (он раз в 4 секунды) — иначе если открыть меню снова быстро, там
-          // ещё старая подпись, и клик по ней шлёт команду не в ту сторону
-          // (кажется, что лампа не включается/не выключается).
-          lastStatus = { ...(lastStatus || {}), online: true, on: next };
-          lamp.setState({ on: next }).catch(() => {});
-        }
-      },
-      { type: 'separator' },
-      { label: 'Проверить обновление программы', click: () => checkForAppUpdate(true) },
-      { type: 'separator' },
-      { label: 'Выход', click: () => app.quit() }
-    ]);
-  }
-  tray.on('right-click', () => tray.popUpContextMenu(buildMenu()));
+  tray.on('right-click', () => showTrayMenu(tray.getBounds()));
 }
 
 // ----- Обновление самой программы через GitHub Releases -----
@@ -246,8 +269,6 @@ app.on('window-all-closed', (e) => e.preventDefault()); // живём в тре�
 
 ipcMain.handle('lamp:getStatus', () => lamp.getStatus());
 ipcMain.handle('lamp:setState', (e, partial) => lamp.setState(partial));
-ipcMain.handle('lamp:checkUpdate', () => lamp.checkUpdate());
-ipcMain.handle('lamp:runUpdate', () => lamp.runUpdate());
 ipcMain.handle('lamp:updateFirmwareFromGithub', async () => {
   const sendStage = (s) => { if (win && !win.isDestroyed()) win.webContents.send('lamp:otaStage', s); };
   sendStage('downloading');
@@ -278,3 +299,23 @@ ipcMain.handle('app:setAutostart', (e, value) => {
 ipcMain.handle('app:hideWindow', () => win && win.hide());
 ipcMain.handle('app:quit', () => app.quit());
 ipcMain.handle('app:resizeWindow', (e, height) => resizeToContent(height));
+
+ipcMain.handle('traymenu:getState', () => ({
+  online: !!(lastStatus && lastStatus.online !== false),
+  isOn: !!(lastStatus && lastStatus.on)
+}));
+ipcMain.handle('traymenu:action', (e, name) => {
+  if (trayMenuWin && !trayMenuWin.isDestroyed()) trayMenuWin.hide();
+  if (name === 'open') {
+    toggleWindow();
+  } else if (name === 'toggle') {
+    const next = !(lastStatus && lastStatus.on);
+    // Как и раньше: обновляем для меню сразу, не дожидаясь опроса раз в 4с.
+    lastStatus = { ...(lastStatus || {}), online: true, on: next };
+    lamp.setState({ on: next }).catch(() => {});
+  } else if (name === 'checkUpdate') {
+    checkForAppUpdate(true);
+  } else if (name === 'quit') {
+    app.quit();
+  }
+});

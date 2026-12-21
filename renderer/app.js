@@ -180,7 +180,6 @@ el('backBtn').addEventListener('click', () => {
 });
 
 // ----- Экран настроек -----
-let fwChecking = false;
 async function refreshDeviceScreen() {
   el('fwVersion').textContent = state.fw ? `Версия ${state.fw}` : 'Версия —';
   el('wifiSsid').textContent = state.online ? (state.ssid || 'Подключено') : 'Нет связи';
@@ -200,27 +199,6 @@ async function refreshDeviceScreen() {
   el('pcOffSwitch').setAttribute('aria-pressed', String(pcOff));
 }
 
-el('fwBtn').addEventListener('click', async () => {
-  if (fwChecking) return;
-  fwChecking = true;
-  el('fwBtn').textContent = 'Проверяю...';
-  const info = await window.lampApi.checkUpdate();
-  fwChecking = false;
-  if (info && info.available) {
-    el('whatsNew').classList.remove('hidden');
-    el('whatsNewList').innerHTML = `<li>Новая версия ${info.version}</li>`;
-    el('fwBtn').textContent = `Обновить до ${info.version}`;
-    el('fwBtn').onclick = async () => {
-      el('fwBtn').textContent = 'Обновляю...';
-      await window.lampApi.runUpdate();
-      el('fwBtn').textContent = 'Обновление запущено';
-    };
-  } else {
-    el('fwBtn').textContent = 'Обновлений нет';
-    setTimeout(() => { el('fwBtn').textContent = 'Проверить обновления'; }, 2500);
-  }
-});
-
 let fwBusy = false;
 let fwActiveBtn = null;
 
@@ -238,7 +216,7 @@ el('fwGithubBtn').addEventListener('click', async () => {
   fwActiveBtn.textContent = 'Проверяю новую версию...';
   const r = await window.lampApi.updateFirmwareFromGithub();
   fwBusy = false;
-  fwActiveBtn.textContent = 'Обновить прошивку лампы';
+  fwActiveBtn.textContent = 'Обновить';
   fwActiveBtn = null;
   if (r.ok) {
     el('fwUploadStatus').textContent = `Готово — залита версия ${r.version}, лампа перезагружается`;
@@ -255,7 +233,7 @@ el('fwUploadBtn').addEventListener('click', async () => {
   fwActiveBtn.textContent = 'Открываю выбор файла...';
   const r = await window.lampApi.uploadFirmware();
   fwBusy = false;
-  fwActiveBtn.textContent = 'Залить свой файл (.bin)';
+  fwActiveBtn.textContent = 'Свой файл';
   fwActiveBtn = null;
   if (r.canceled) return;
   if (r.ok) {
@@ -287,12 +265,44 @@ el('autoSwitch').addEventListener('click', async () => {
 });
 
 el('hideBtn').addEventListener('click', () => window.lampApi.hideWindow());
-el('unlinkBtn').addEventListener('click', () => {
-  // Отвязка от HomeKit делается сбросом на самой лампе (кнопки 10 сек) —
-  // приложение только подсказывает, само по сети это не делает.
-});
-el('changeNetBtn').addEventListener('click', () => {
-  // Заглушка под будущий мастер смены Wi-Fi.
+
+// Ни отвязка от HomeKit, ни смена сети лампы не делаются по сети — это
+// физические действия прямо на лампе (так устроена прошивка). Вместо
+// немой кнопки показываем, что именно нужно сделать.
+const HELP_CONTENT = {
+  unlink: {
+    title: 'Как отвязать от «Дома»',
+    steps: [
+      'Подойди к лампе.',
+      'Зажми обе сенсорные кнопки одновременно и держи 10 секунд.',
+      'Лампа отвяжется от Apple «Дом» — после этого её можно добавить заново как новое устройство.'
+    ]
+  },
+  network: {
+    title: 'Как сменить сеть',
+    steps: [
+      'На лампе зажми и держи кнопку 2 (справа) 10 секунд — лампа поднимет свою точку доступа «Torsher-Setup».',
+      'На телефоне или компьютере подключись к Wi-Fi «Torsher-Setup».',
+      'Открой в браузере 192.168.4.1 — откроется страница лампы со списком доступных сетей.',
+      'Выбери нужную сеть, введи пароль и сохрани — лампа перезагрузится уже в новой сети.',
+      'После этого впиши её новый адрес ниже в поле «Адрес лампы», если авто-поиск не найдёт её сам.'
+    ]
+  }
+};
+function showHelp(key) {
+  const info = HELP_CONTENT[key];
+  el('helpTitle').textContent = info.title;
+  el('helpSteps').innerHTML = info.steps.map((s) => `<li>${s}</li>`).join('');
+  el('view-device').classList.add('hidden');
+  el('view-help').classList.remove('hidden');
+  requestAnimationFrame(reportSize);
+}
+el('unlinkBtn').addEventListener('click', () => showHelp('unlink'));
+el('changeNetBtn').addEventListener('click', () => showHelp('network'));
+el('helpBackBtn').addEventListener('click', () => {
+  el('view-help').classList.add('hidden');
+  el('view-device').classList.remove('hidden');
+  requestAnimationFrame(reportSize);
 });
 
 el('saveHostBtn').addEventListener('click', async () => {

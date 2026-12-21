@@ -6,10 +6,7 @@
 // веб-сервер на порту 8080 с этими путями:
 //   GET  /api/status         -> {"on":true,"bright":75,"kelvin":3500,"fw":"1.2"}
 //   POST /api/set            <- {"on":true} и/или {"bright":75} и/или {"kelvin":3500}
-//   POST /api/update/check   -> {"available":true,"version":"1.3"}
-//   POST /api/update/run     -> запускает тот же runUpdate(), что и кнопка на лампе
-// Пока этого эндпоинта нет, приложение будет показывать "Не в сети".
-// Как будет готово на стороне лампы — здесь менять ничего не нужно.
+//   POST /api/ota?pwd=...    <- заливка нового .bin (см. uploadFirmwareFile ниже)
 
 const Store = require('electron-store');
 const store = new Store();
@@ -185,34 +182,6 @@ function setStateSync(partial, timeoutMs = 1200) {
   }
 }
 
-async function checkUpdate() {
-  for (const host of await candidateHosts()) {
-    try {
-      const res = await withTimeout((signal) =>
-        fetch(`${baseUrl(host)}/api/update/check`, { method: 'POST', signal }), 4000
-      );
-      if (res.ok) return await res.json();
-    } catch (e) {
-      continue;
-    }
-  }
-  return null;
-}
-
-async function runUpdate() {
-  for (const host of await candidateHosts()) {
-    try {
-      const res = await withTimeout((signal) =>
-        fetch(`${baseUrl(host)}/api/update/run`, { method: 'POST', signal }), 4000
-      );
-      if (res.ok) return true;
-    } catch (e) {
-      continue;
-    }
-  }
-  return false;
-}
-
 // Залить прошивку .bin-файлом прямо из программы (без Arduino IDE) —
 // POST с сырыми байтами файла на /api/ota, с тем же паролем, что и у OTA
 // Arduino IDE. Прошивка может весить ~1-1.5 МБ, так что таймаут побольше.
@@ -275,11 +244,18 @@ async function uploadFirmwareFile(filePath) {
   const data = fs.readFileSync(filePath);
   for (const host of await candidateHosts()) {
     try {
+      // Важно: ESP32 WebServer вызывает обработчик загрузки файла (а значит
+      // и проверку пароля в apiOtaUpload) только для тела в формате
+      // multipart/form-data — сырые байты (application/octet-stream) он
+      // молча игнорирует, из-за чего пароль как бы никогда не проверяется
+      // и лампа всегда отвечает "неверный пароль". FormData здесь решает
+      // именно это: fetch сам проставит правильный Content-Type с boundary.
+      const form = new FormData();
+      form.append('firmware', new Blob([data]), 'torsher.bin');
       const res = await withTimeout((signal) =>
         fetch(`${baseUrl(host)}/api/ota?pwd=${OTA_PASSWORD}`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/octet-stream' },
-          body: data,
+          body: form,
           signal
         }), 30000
       );
@@ -301,6 +277,6 @@ function getPcOff() { return store.get('pcOff', false); }
 function setPcOff(v) { store.set('pcOff', !!v); }
 
 module.exports = {
-  getStatus, setState, setStateSync, sendOffUdpFast, checkUpdate, runUpdate, uploadFirmwareFile,
+  getStatus, setState, setStateSync, sendOffUdpFast, uploadFirmwareFile,
   downloadAndUploadLatestFirmware, lampHost, setLampHost, getPcOn, setPcOn, getPcOff, setPcOff
 };

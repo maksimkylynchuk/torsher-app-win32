@@ -3,8 +3,6 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('lampApi', {
   getStatus: () => ipcRenderer.invoke('lamp:getStatus'),
   setState: (partial) => ipcRenderer.invoke('lamp:setState', partial),
-  checkUpdate: () => ipcRenderer.invoke('lamp:checkUpdate'),
-  runUpdate: () => ipcRenderer.invoke('lamp:runUpdate'),
   uploadFirmware: () => ipcRenderer.invoke('lamp:uploadFirmware'),
   updateFirmwareFromGithub: () => ipcRenderer.invoke('lamp:updateFirmwareFromGithub'),
   getHost: () => ipcRenderer.invoke('lamp:getHost'),
