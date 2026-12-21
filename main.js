@@ -73,10 +73,11 @@ function resizeToContent(height) {
   // и часть контента оказывается за пределами видимой области.
   const maxH = Math.max(200, workArea.height - margin * 2);
   const h = Math.max(200, Math.min(maxH, Math.round(height)));
-  const [w, curH] = win.getSize();
-  if (w !== WIN_WIDTH || curH !== h) {
-    win.setSize(WIN_WIDTH, h, false);
-  }
+  // Раньше тут была проверка "размер уже такой — пропустить setSize", но
+  // win.getSize() иногда возвращает значение, из-за которого окно не
+  // уменьшалось обратно после настроек. Теперь применяем размер всегда —
+  // лишний вызов ничего не стоит, зато не застревает неверная высота.
+  win.setSize(WIN_WIDTH, h, false);
   positionWindowBottomRight(lastTrayBounds);
 }
 
