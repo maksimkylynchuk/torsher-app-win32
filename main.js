@@ -118,7 +118,15 @@ function createTray() {
       {
         label: isOn ? 'Выключить лампу' : 'Включить лампу',
         enabled: online,
-        click: () => lamp.setState({ on: !isOn })
+        click: () => {
+          const next = !isOn;
+          // Обновляем состояние для меню СРАЗУ, не дожидаясь очередного опроса
+          // (он раз в 4 секунды) — иначе если открыть меню снова быстро, там
+          // ещё старая подпись, и клик по ней шлёт команду не в ту сторону
+          // (кажется, что лампа не включается/не выключается).
+          lastStatus = { ...(lastStatus || {}), online: true, on: next };
+          lamp.setState({ on: next }).catch(() => {});
+        }
       },
       { type: 'separator' },
       { label: 'Проверить обновление программы', click: () => checkForAppUpdate(true) },
@@ -211,10 +219,20 @@ app.whenReady().then(() => {
 
 // "Выключать лампу при выключении ПК" — ловим системное выключение/
 // перезагрузку (не закрытие самой программы) и, если включено, гасим лампу.
-// Windows даёт на это совсем немного времени, поэтому команда шлётся сразу,
-// без ожидания ответа.
-powerMonitor.on('shutdown', () => {
-  if (lamp.getPcOff()) lamp.setState({ on: false });
+// Важно: без preventDefault() Windows не даёт процессу ВООБЩЕ никакого
+// времени — убивает его сразу после этого обработчика, и сетевой запрос
+// к лампе просто не успевает уйти (это и была причина, что не работало).
+// preventDefault() просит ОС ненадолго отложить выключение, пока мы сами
+// не вызовем app.quit() — с защитой по таймауту на случай, если лампа
+// недоступна и запрос зависнет.
+powerMonitor.on('shutdown', (e) => {
+  if (!lamp.getPcOff()) return;
+  e.preventDefault();
+  const finish = () => app.quit();
+  Promise.race([
+    lamp.setState({ on: false }).catch(() => {}),
+    new Promise((resolve) => setTimeout(resolve, 3000)),
+  ]).then(finish);
 });
 
 app.on('window-all-closed', (e) => e.preventDefault()); // живём в трее
