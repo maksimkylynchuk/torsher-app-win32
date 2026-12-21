@@ -146,6 +146,7 @@ async function refreshDeviceScreen() {
   el('fwVersion').textContent = state.fw ? `Версия ${state.fw}` : 'Версия —';
   el('wifiSsid').textContent = state.online ? (state.ssid || 'Подключено') : 'Нет связи';
   el('wifiIp').textContent = state.online ? (state.ip || '') : '';
+  el('lampHostInput').value = await window.lampApi.getHost();
 
   const autostart = await window.lampApi.getAutostart();
   el('autoSwitch').classList.toggle('on', autostart);
@@ -193,6 +194,14 @@ el('unlinkBtn').addEventListener('click', () => {
 });
 el('changeNetBtn').addEventListener('click', () => {
   // Заглушка под будущий мастер смены Wi-Fi.
+});
+
+el('saveHostBtn').addEventListener('click', async () => {
+  const v = el('lampHostInput').value.trim();
+  if (!v) return;
+  await window.lampApi.setHost(v);
+  el('saveHostBtn').textContent = 'Сохранено';
+  setTimeout(() => { el('saveHostBtn').textContent = 'Сохранить'; }, 1500);
 });
 
 // ----- Получение статуса от лампы -----

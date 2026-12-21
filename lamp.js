@@ -25,8 +25,19 @@ function setLampHost(host) {
   store.set('lampHost', host);
 }
 
-function baseUrl() {
-  return `http://${lampHost()}:${DEFAULT_PORT}`;
+function baseUrl(host) {
+  return `http://${host}:${DEFAULT_PORT}`;
+}
+
+// Обычный Windows без установленного Bonjour/iTunes не умеет резолвить
+// имена ".local" (mDNS) — поэтому держим ещё и последний известный IP лампы
+// и пробуем его, если основной адрес не ответил.
+function candidateHosts() {
+  const host = lampHost();
+  const lastIp = store.get('lampLastIp', null);
+  const list = [host];
+  if (lastIp && lastIp !== host) list.push(lastIp);
+  return list;
 }
 
 async function withTimeout(promise, ms = 1500) {
@@ -40,54 +51,67 @@ async function withTimeout(promise, ms = 1500) {
 }
 
 async function getStatus() {
-  try {
-    const res = await withTimeout((signal) =>
-      fetch(`${baseUrl()}/api/status`, { signal })
-    );
-    if (!res.ok) throw new Error('bad status');
-    return await res.json();
-  } catch (e) {
-    return null; // лампа не отвечает — считаем офлайн
+  for (const host of candidateHosts()) {
+    try {
+      const res = await withTimeout((signal) =>
+        fetch(`${baseUrl(host)}/api/status`, { signal })
+      );
+      if (!res.ok) continue;
+      const data = await res.json();
+      if (data && data.ip) store.set('lampLastIp', data.ip);   // запомнили рабочий IP на будущее
+      return data;
+    } catch (e) {
+      continue; // пробуем следующий адрес из списка
+    }
   }
+  return null; // ни один адрес не ответил — лампа офлайн
 }
 
 async function setState(partial) {
-  try {
-    const res = await withTimeout((signal) =>
-      fetch(`${baseUrl()}/api/set`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(partial),
-        signal
-      })
-    );
-    return res.ok;
-  } catch (e) {
-    return false;
+  for (const host of candidateHosts()) {
+    try {
+      const res = await withTimeout((signal) =>
+        fetch(`${baseUrl(host)}/api/set`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(partial),
+          signal
+        })
+      );
+      if (res.ok) return true;
+    } catch (e) {
+      continue;
+    }
   }
+  return false;
 }
 
 async function checkUpdate() {
-  try {
-    const res = await withTimeout((signal) =>
-      fetch(`${baseUrl()}/api/update/check`, { method: 'POST', signal }), 4000
-    );
-    if (!res.ok) return null;
-    return await res.json();
-  } catch (e) {
-    return null;
+  for (const host of candidateHosts()) {
+    try {
+      const res = await withTimeout((signal) =>
+        fetch(`${baseUrl(host)}/api/update/check`, { method: 'POST', signal }), 4000
+      );
+      if (res.ok) return await res.json();
+    } catch (e) {
+      continue;
+    }
   }
+  return null;
 }
 
 async function runUpdate() {
-  try {
-    const res = await withTimeout((signal) =>
-      fetch(`${baseUrl()}/api/update/run`, { method: 'POST', signal }), 4000
-    );
-    return res.ok;
-  } catch (e) {
-    return false;
+  for (const host of candidateHosts()) {
+    try {
+      const res = await withTimeout((signal) =>
+        fetch(`${baseUrl(host)}/api/update/run`, { method: 'POST', signal }), 4000
+      );
+      if (res.ok) return true;
+    } catch (e) {
+      continue;
+    }
   }
+  return false;
 }
 
 module.exports = { getStatus, setState, checkUpdate, runUpdate, lampHost, setLampHost };

@@ -6,7 +6,7 @@ let win = null;
 let tray = null;
 let pollTimer = null;
 
-const WIN_WIDTH = 416; // 380 дизайна + отступы окна
+const WIN_WIDTH = 380; // ровно ширина карточки из дизайна, без лишних полей
 
 function iconPath() {
   return path.join(__dirname, 'build', 'icon.png');
@@ -31,24 +31,20 @@ function createWindow() {
   win.on('blur', () => { if (!win.webContents.isDevToolsOpened()) win.hide(); });
 }
 
-function positionWindowNearTray(bounds) {
-  const display = screen.getDisplayNearestPoint({ x: bounds.x, y: bounds.y });
+// Иконка в трее может быть видимой или спрятанной в стрелочке "^" — её
+// координаты оттуда не всегда совпадают с настоящим углом экрана, поэтому
+// просто всегда открываем окно у нижнего правого угла рабочей области
+// (над панелью задач), с небольшим отступом от края — как у большинства
+// трей-программ в Windows.
+function positionWindowBottomRight(bounds) {
+  const point = bounds ? { x: bounds.x, y: bounds.y } : screen.getCursorScreenPoint();
+  const display = screen.getDisplayNearestPoint(point);
   const { workArea } = display;
   const winBounds = win.getBounds();
+  const margin = 10;
 
-  const x = Math.round(Math.min(
-    Math.max(bounds.x + bounds.width / 2 - WIN_WIDTH / 2, workArea.x),
-    workArea.x + workArea.width - WIN_WIDTH
-  ));
-
-  // Иконка трея ниже середины рабочей области -> таскбар снизу -> окно СТАВИМ ВЫШЕ иконки.
-  // Иконка выше середины -> таскбар сверху -> окно ставим ниже иконки.
-  const taskbarAtBottom = bounds.y > workArea.y + workArea.height / 2;
-  let y = taskbarAtBottom
-    ? bounds.y - winBounds.height - 8
-    : bounds.y + bounds.height + 8;
-
-  y = Math.round(Math.min(Math.max(y, workArea.y), workArea.y + workArea.height - winBounds.height));
+  const x = Math.round(workArea.x + workArea.width - winBounds.width - margin);
+  const y = Math.round(workArea.y + workArea.height - winBounds.height - margin);
 
   win.setPosition(x, y, false);
 }
@@ -56,7 +52,7 @@ function positionWindowNearTray(bounds) {
 function toggleWindow() {
   if (win.isVisible()) { win.hide(); return; }
   const bounds = tray.getBounds();
-  positionWindowNearTray(bounds);
+  positionWindowBottomRight(bounds);
   win.show();
   win.focus();
 }
