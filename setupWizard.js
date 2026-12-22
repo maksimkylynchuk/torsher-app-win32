@@ -14,14 +14,33 @@ let originalSsid = null; // сеть, на которой был компьют�
 // Шаг 1: запомнить текущую сеть компьютера и подключиться к точке доступа
 // лампы. Если Wi-Fi-адаптера нет вовсе — сразу говорим об этом (экран с
 // инструкцией для телефона вместо автопоиска).
+let forgetRequested = false;
+
 async function startSearch() {
   const hasAdapter = await wifi.hasAdapter();
   if (!hasAdapter) return { ok: false, reason: 'no-adapter' };
+
+  // Если лампа ещё привязана к какой-то сети — один раз, в самом начале
+  // мастера, просим её забыть её и поднять точку доступа (то же самое, что
+  // долгое удержание кнопки на самой лампе). Дальше это только пробуем
+  // подключиться к уже поднятой точке доступа — без повторных запросов на
+  // забывание сети при каждой попытке поиска.
+  if (!forgetRequested) {
+    forgetRequested = true;
+    await lamp.forgetWifi();
+    await new Promise((r) => setTimeout(r, 2000)); // дать лампе время перезапуститься в режим AP
+  }
 
   originalSsid = await wifi.getCurrentSsid();
   const r = await wifi.connectToSetupAp();
   if (!r.ok) return { ok: false, reason: 'ap-not-found', error: r.error };
   return { ok: true };
+}
+
+// Сбрасывается при каждом новом заходе в мастер с начала (кнопка "Сменить
+// сеть"), чтобы забывание сети запрашивалось заново.
+function resetSearch() {
+  forgetRequested = false;
 }
 
 // Шаг 2: список сетей рядом — сканирует сам компьютер (он в этот момент уже
@@ -91,5 +110,5 @@ function getOriginalSsid() {
 }
 
 module.exports = {
-  startSearch, listNetworks, connectHome, continueWithoutNetwork, getHomeKitQr, getOriginalSsid
+  startSearch, resetSearch, listNetworks, connectHome, continueWithoutNetwork, getHomeKitQr, getOriginalSsid
 };

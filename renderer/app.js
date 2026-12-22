@@ -387,10 +387,11 @@ function setSetup1Found(found) {
   el('s1Continue').classList.toggle('hidden', !found);
 }
 
-async function runSetup1() {
+async function runSetup1({ fresh = false } = {}) {
   setSetup1Found(false);
   showSetupView('view-setup1');
   stopSetupPoll();
+  if (fresh) await window.lampApi.wifiResetSearch();
 
   const hasAdapter = await window.lampApi.wifiHasAdapter();
   if (!hasAdapter) { showHelp('network'); return; }
@@ -406,7 +407,7 @@ async function runSetup1() {
   tryOnce();
 }
 
-el('changeNetBtn').addEventListener('click', runSetup1);
+el('changeNetBtn').addEventListener('click', () => runSetup1({ fresh: true }));
 el('setup1BackBtn').addEventListener('click', () => { stopSetupPoll(); showSetupView('view-device'); });
 el('s1ContinueBtn').addEventListener('click', (e) => { e.preventDefault(); stopSetupPoll(); runSetup2(); });
 

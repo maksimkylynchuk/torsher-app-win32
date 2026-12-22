@@ -529,6 +529,19 @@ void apiOptions() {
   httpApi.send(204);
 }
 
+// POST /api/wifi/forget -> то же самое, что долгое удержание кнопки 2 на
+// лампе: просит HomeSpan забыть текущую Wi-Fi сеть и поднять точку доступа
+// Torsher-Setup. homeSpan.processSerialCommand("A") — штатный публичный
+// способ HomeSpan подать ту же команду, что обычно вводят в Serial Monitor,
+// без необходимости физически нажимать кнопку.
+void apiWifiForget() {
+  apiCors();
+  httpApi.send(200, "application/json", "{\"ok\":true}");
+  Serial.println("[WiFi] запрос на смену сети от программы");
+  delay(200);
+  homeSpan.processSerialCommand("A");
+}
+
 // GET /api/homekit -> данные для построения настоящего QR-кода в приложении
 // на компьютере (см. torsher-app-win32/homekit.js): {"pairingCode":"46637726","setupId":"TRSR","category":5}
 void apiHomeKit() {
@@ -712,6 +725,7 @@ void setup() {
   httpApi.on("/api/update/run", HTTP_POST, apiUpdateRun);
   httpApi.on("/api/ota", HTTP_POST, apiOtaComplete, apiOtaUpload);
   httpApi.on("/api/homekit", HTTP_GET, apiHomeKit);
+  httpApi.on("/api/wifi/forget", HTTP_POST, apiWifiForget);
   httpApi.begin();
   Serial.printf("[ЛАМПА] локальный API на порту %d\n", API_PORT);
 

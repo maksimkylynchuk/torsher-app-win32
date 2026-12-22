@@ -473,8 +473,25 @@ async function getHomeKitInfo({ viaSetupAp = false } = {}) {
   return null;
 }
 
+// Просим лампу забыть текущую Wi-Fi сеть и поднять точку доступа
+// Torsher-Setup — то же самое, что долгое удержание кнопки 2 на самой лампе
+// (см. /api/wifi/forget в torsher.ino). Лампа отвечает и сразу после этого
+// рвёт соединение сама, так что ошибку сети здесь считаем нормальным исходом,
+// а не сбоем.
+async function forgetWifi() {
+  for await (const host of candidateHosts()) {
+    try {
+      await withTimeout((signal) => fetch(`${baseUrl(host)}/api/wifi/forget`, { method: 'POST', signal }));
+      return true;
+    } catch (e) {
+      return true; // лампа уже начала отключаться — тоже успех
+    }
+  }
+  return false; // лампу вообще не нашли в сети — возможно, уже не привязана
+}
+
 module.exports = {
   getStatus, setState, setStateSync, sendOffUdpFast, uploadFirmwareFile,
   downloadAndUploadLatestFirmware, lampHost, setLampHost, getPcOn, setPcOn, getPcOff, setPcOff,
-  getHomeKitInfo
+  getHomeKitInfo, forgetWifi
 };

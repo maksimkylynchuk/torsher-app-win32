@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('lampApi', {
 
   wifiHasAdapter: () => ipcRenderer.invoke('wifi:hasAdapter'),
   wifiStartSearch: () => ipcRenderer.invoke('wifi:startSearch'),
+  wifiResetSearch: () => ipcRenderer.invoke('wifi:resetSearch'),
   wifiListNetworks: () => ipcRenderer.invoke('wifi:listNetworks'),
   wifiConnectHome: (ssid, password) => ipcRenderer.invoke('wifi:connectHome', ssid, password),
   wifiContinueWithoutNetwork: () => ipcRenderer.invoke('wifi:continueWithoutNetwork')

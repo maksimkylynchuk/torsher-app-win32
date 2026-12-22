@@ -328,6 +328,7 @@ ipcMain.handle('lamp:getHomeKitQr', () => setupWizard.getHomeKitQr());
 
 ipcMain.handle('wifi:hasAdapter', () => wifi.hasAdapter());
 ipcMain.handle('wifi:startSearch', () => setupWizard.startSearch());
+ipcMain.handle('wifi:resetSearch', () => setupWizard.resetSearch());
 ipcMain.handle('wifi:listNetworks', () => setupWizard.listNetworks());
 ipcMain.handle('wifi:connectHome', (e, ssid, password) => setupWizard.connectHome(ssid, password));
 ipcMain.handle('wifi:continueWithoutNetwork', () => setupWizard.continueWithoutNetwork());
