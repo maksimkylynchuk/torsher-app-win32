@@ -49,7 +49,11 @@ function formatPairingCode(code) {
 
 async function renderQrSvg(text) {
   const QRCode = require('qrcode');
-  return QRCode.toString(text, { type: 'svg', margin: 0, color: { dark: '#0B0B0C', light: '#F5D547' } });
+  // Белый фон и тёмные модули — как на любой нормальной HomeKit-наклейке
+  // (а не жёлтый на жёлтом, как было раньше). margin — это "тихая зона"
+  // вокруг кода, нужна сканерам; небольшая (2 модуля), чтобы сам код не
+  // выглядел мелким внутри и так небольшого квадрата.
+  return QRCode.toString(text, { type: 'svg', margin: 2, color: { dark: '#0B0B0C', light: '#FFFFFF' } });
 }
 
 module.exports = { buildSetupUri, formatPairingCode, renderQrSvg };
