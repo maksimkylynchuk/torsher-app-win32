@@ -53,13 +53,22 @@
     </div>
 
     <div class="card settings-card">
+      <span class="section-title">Обновление</span>
+
       <div class="kv-row">
-        <span class="section-title">Прошивка</span>
-        <span style="font-size:13px;color:var(--muted)" id="fwVersion">Версия —</span>
+        <span style="font-size:13px;color:var(--muted)">Версия программы</span>
+        <span style="font-size:13px;color:var(--muted)" id="appVersion">—</span>
+      </div>
+      <button class="btn-wide tile compact" id="appUpdateBtn">Обновление ПО</button>
+      <span style="font-size:13px;color:var(--muted)" id="appUpdateStatus"></span>
+
+      <div class="kv-row" style="margin-top:4px">
+        <span style="font-size:13px;color:var(--muted)">Версия прошивки</span>
+        <span style="font-size:13px;color:var(--muted)" id="fwVersion">—</span>
       </div>
       <div class="btn-row">
         <button class="btn-wide tile compact" id="fwGithubBtn">Обновить</button>
-        <button class="btn-wide tile compact" id="fwUploadBtn">Свой файл</button>
+        <button class="btn-wide tile compact" id="fwUploadBtn">Выбрать файл</button>
       </div>
       <span style="font-size:13px;color:var(--muted)" id="fwUploadStatus"></span>
     </div>

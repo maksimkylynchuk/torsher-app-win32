@@ -291,6 +291,9 @@ ipcMain.handle('lamp:setPcOn', (e, v) => lamp.setPcOn(v));
 ipcMain.handle('lamp:getPcOff', () => lamp.getPcOff());
 ipcMain.handle('lamp:setPcOff', (e, v) => lamp.setPcOff(v));
 
+ipcMain.handle('app:getVersion', () => app.getVersion());
+ipcMain.handle('app:checkForUpdate', () => checkForAppUpdate(true));
+
 ipcMain.handle('app:getAutostart', () => app.getLoginItemSettings().openAtLogin);
 ipcMain.handle('app:setAutostart', (e, value) => {
   app.setLoginItemSettings({ openAtLogin: value });

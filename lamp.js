@@ -288,6 +288,13 @@ async function downloadAndUploadLatestFirmware(onStage) {
   } catch (e) {
     return { ok: false, error: e.message || 'Не удалось получить список релизов' };
   }
+  // Сравниваем с тем, что прямо сейчас реально работает на лампе — если
+  // версия та же самая, не перезаливаем просто так: Update.begin/write
+  // занимает время и держит лампу недоступной, а итог был бы тем же самым.
+  const status = await getStatus();
+  if (status && status.fw && String(status.fw) === String(info.version)) {
+    return { ok: true, upToDate: true, version: info.version };
+  }
   const os = require('os');
   const path = require('path');
   const fs = require('fs');

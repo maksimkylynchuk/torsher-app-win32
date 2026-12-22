@@ -181,7 +181,7 @@ el('backBtn').addEventListener('click', () => {
 
 // ----- Экран настроек -----
 async function refreshDeviceScreen() {
-  el('fwVersion').textContent = state.fw ? `Версия ${state.fw}` : 'Версия —';
+  el('fwVersion').textContent = state.fw || '—';
   el('wifiSsid').textContent = state.online ? (state.ssid || 'Подключено') : 'Нет связи';
   el('wifiIp').textContent = state.online ? (state.ip || '') : '';
   el('lampHostInput').value = await window.lampApi.getHost();
@@ -199,6 +199,24 @@ async function refreshDeviceScreen() {
   el('pcOffSwitch').setAttribute('aria-pressed', String(pcOff));
 }
 
+window.lampApi.getAppVersion().then((v) => { el('appVersion').textContent = v || '—'; });
+
+let appUpdateBusy = false;
+el('appUpdateBtn').addEventListener('click', async () => {
+  if (appUpdateBusy) return;
+  appUpdateBusy = true;
+  el('appUpdateStatus').textContent = '';
+  el('appUpdateBtn').textContent = 'Проверяю...';
+  // Результат (найдено/не найдено/скачалось) приходит отдельным системным
+  // диалогом из main.js — тут только запускаем проверку и возвращаем кнопку
+  // в обычный вид, не дожидаясь результата.
+  await window.lampApi.checkForAppUpdate();
+  setTimeout(() => {
+    el('appUpdateBtn').textContent = 'Обновление ПО';
+    appUpdateBusy = false;
+  }, 1200);
+});
+
 let fwBusy = false;
 let fwActiveBtn = null;
 
@@ -213,13 +231,16 @@ el('fwGithubBtn').addEventListener('click', async () => {
   fwBusy = true;
   fwActiveBtn = el('fwGithubBtn');
   el('fwUploadStatus').textContent = '';
-  fwActiveBtn.textContent = 'Проверяю новую версию...';
+  fwActiveBtn.textContent = 'Проверяю версию...';
   const r = await window.lampApi.updateFirmwareFromGithub();
   fwBusy = false;
   fwActiveBtn.textContent = 'Обновить';
   fwActiveBtn = null;
-  if (r.ok) {
+  if (r.ok && r.upToDate) {
+    el('fwUploadStatus').textContent = `На лампе уже последняя версия (${r.version})`;
+  } else if (r.ok) {
     el('fwUploadStatus').textContent = `Готово — залита версия ${r.version}, лампа перезагружается`;
+    el('fwVersion').textContent = r.version;
   } else {
     el('fwUploadStatus').textContent = 'Не получилось: ' + (r.error || 'неизвестная ошибка');
   }
@@ -233,7 +254,7 @@ el('fwUploadBtn').addEventListener('click', async () => {
   fwActiveBtn.textContent = 'Открываю выбор файла...';
   const r = await window.lampApi.uploadFirmware();
   fwBusy = false;
-  fwActiveBtn.textContent = 'Свой файл';
+  fwActiveBtn.textContent = 'Выбрать файл';
   fwActiveBtn = null;
   if (r.canceled) return;
   if (r.ok) {
