@@ -76,15 +76,82 @@ async function resolveConfiguredHost() {
   return ip;
 }
 
-async function candidateHosts() {
+// Последний резерв, если mDNS, системное имя и последний известный IP —
+// все три не сработали (например, роутер режет multicast, а лампа после
+// переподключения получила по DHCP новый адрес): перебираем всю локальную
+// подсеть ПК параллельными короткими запросами на /api/status и ищем, кто
+// реально отвечает как лампа (по форме JSON-ответа, не только по порту).
+// Дорого по времени (секунда-две), поэтому не чаще раза в SCAN_COOLDOWN_MS.
+const SCAN_COOLDOWN_MS = 20000;
+let lastScanAttempt = 0;
+
+function localSubnetPrefixes() {
+  const os = require('os');
+  const ifaces = os.networkInterfaces();
+  const prefixes = new Set();
+  for (const list of Object.values(ifaces)) {
+    for (const addr of list || []) {
+      if (addr.family === 'IPv4' && !addr.internal) {
+        const parts = addr.address.split('.');
+        if (parts.length === 4) prefixes.add(parts.slice(0, 3).join('.'));
+      }
+    }
+  }
+  return [...prefixes];
+}
+
+async function scanSubnetForLamp() {
+  const prefixes = localSubnetPrefixes();
+  if (!prefixes.length) return null;
+  const candidates = [];
+  for (const prefix of prefixes) {
+    for (let i = 1; i <= 254; i++) candidates.push(`${prefix}.${i}`);
+  }
+  const CONCURRENCY = 40;
+  const PROBE_TIMEOUT = 350;
+  let found = null;
+  let idx = 0;
+  async function worker() {
+    while (idx < candidates.length && !found) {
+      const ip = candidates[idx++];
+      try {
+        const res = await withTimeout((signal) =>
+          fetch(`${baseUrl(ip)}/api/status`, { signal }), PROBE_TIMEOUT
+        );
+        if (!res.ok) continue;
+        const data = await res.json();
+        // Отличаем лампу от случайного другого устройства на том же порту —
+        // у неё точно есть все эти поля в ответе.
+        if (data && typeof data.on === 'boolean' && 'bright' in data && 'kelvin' in data) {
+          found = ip;
+        }
+      } catch (e) {
+        continue;
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, candidates.length) }, worker));
+  if (found) store.set('lampLastIp', found);
+  return found;
+}
+
+// Асинхронный генератор, а не обычный массив: подсеть сканируем ЛЕНИВО —
+// только если вызывающий код дошёл до конца быстрых вариантов (значит, все
+// они уже не сработали), а не на каждый опрос статуса раз в 4 секунды.
+async function* candidateHosts() {
   const host = lampHost();
   const resolved = await resolveConfiguredHost();
   const lastIp = store.get('lampLastIp', null);
-  const list = [];
-  if (resolved) list.push(resolved);   // свежерезолвленный IP — первый в очереди
-  list.push(host);                      // вдруг системный резолвер всё же справится
-  if (lastIp && !list.includes(lastIp)) list.push(lastIp); // последний рабочий IP про запас
-  return list;
+  const seen = new Set();
+  for (const h of [resolved, host, lastIp]) {
+    if (h && !seen.has(h)) { seen.add(h); yield h; }
+  }
+  const now = Date.now();
+  if (now - lastScanAttempt >= SCAN_COOLDOWN_MS) {
+    lastScanAttempt = now;
+    const found = await scanSubnetForLamp();
+    if (found && !seen.has(found)) { seen.add(found); yield found; }
+  }
 }
 
 async function withTimeout(promise, ms = 1500) {
@@ -98,7 +165,7 @@ async function withTimeout(promise, ms = 1500) {
 }
 
 async function getStatus() {
-  for (const host of await candidateHosts()) {
+  for await (const host of candidateHosts()) {
     try {
       const res = await withTimeout((signal) =>
         fetch(`${baseUrl(host)}/api/status`, { signal })
@@ -115,7 +182,7 @@ async function getStatus() {
 }
 
 async function setState(partial) {
-  for (const host of await candidateHosts()) {
+  for await (const host of candidateHosts()) {
     try {
       const res = await withTimeout((signal) =>
         fetch(`${baseUrl(host)}/api/set`, {
@@ -242,7 +309,7 @@ async function downloadAndUploadLatestFirmware(onStage) {
 async function uploadFirmwareFile(filePath) {
   const fs = require('fs');
   const data = fs.readFileSync(filePath);
-  for (const host of await candidateHosts()) {
+  for await (const host of candidateHosts()) {
     try {
       // Важно: ESP32 WebServer вызывает обработчик загрузки файла (а значит
       // и проверку пароля в apiOtaUpload) только для тела в формате

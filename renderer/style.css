@@ -58,7 +58,7 @@ a, button { font-family: inherit; }
 
 /* Внутри обоих экранов карточки идут колонкой с теми же отступами,
    что и на верхнем уровне #root — иначе они слипаются без зазора. */
-#view-main, #view-device {
+#view-main, #view-device, #view-help {
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -162,6 +162,10 @@ input.warm::-moz-range-progress { background: transparent; }
 .btn-row { display: flex; gap: 8px; }
 .btn-row .btn-wide { flex: 1; min-width: 0; }
 
+/* Пустая строка статуса не должна занимать место в flex-колонке карточки —
+   иначе под кнопками остаётся пустой зазор, даже когда сообщения ещё нет. */
+#fwUploadStatus:empty { display: none; }
+
 .hk-pill {
   background: var(--tile); border-radius: 10px; padding: 5px 12px;
   font-size: 14px; font-weight: 700; letter-spacing: 0.5px;
@@ -182,6 +186,10 @@ input.warm::-moz-range-progress { background: transparent; }
   min-height: 56px; box-sizing: border-box; padding: 10px 14px; border-radius: 14px;
   background: var(--tile); display: flex; align-items: center; justify-content: space-between; gap: 12px;
 }
+/* Строка с обычной кнопкой-текстом (не свитчем) ниже остальных — свитч
+   52x32 требует высокую строку, а компактная кнопка рядом с коротким
+   текстом в ней смотрится нелепо высокой и пустой. */
+.toggle-row.compact { min-height: 0; padding: 8px 14px; }
 .toggle-row span { font-size: 14px; }
 .switch {
   width: 52px; height: 32px; flex-shrink: 0; border-radius: 16px; border: none; padding: 3px;
