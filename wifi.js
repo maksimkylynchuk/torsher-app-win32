@@ -1,0 +1,179 @@
+// Автоматизация Wi-Fi на стороне компьютера (Windows) для мастера настройки
+// торшера: найти и подключиться к точке доступа "Torsher-Setup", которую
+// лампа поднимает сама, когда не привязана ни к одной сети; затем переключить
+// компьютер на домашнюю сеть, которую выбрал пользователь; затем — вернуть
+// компьютер обратно на его исходную сеть после того, как лампа подключилась
+// к ней сама. Всё через `netsh wlan` (child_process), без сторонних библиотек
+// и без прав администратора — ровно то же самое, что пользователь делает
+// руками через "Параметры -> Сеть и Интернет -> Wi-Fi".
+
+const { execFile } = require('child_process');
+
+// Пароль той же самой точки доступа, что лампа поднимает в прошивке —
+// см. homeSpan.setApPassword("torsher123") и WiFi.softAP(...) в torsher.ino.
+const SETUP_AP_SSID = 'Torsher-Setup';
+const SETUP_AP_PASSWORD = 'torsher123';
+
+function run(args, timeoutMs = 10000) {
+  return new Promise((resolve) => {
+    execFile('netsh', args, { timeout: timeoutMs, windowsHide: true }, (err, stdout, stderr) => {
+      resolve({ ok: !err, code: err ? err.code : 0, stdout: stdout || '', stderr: stderr || '' });
+    });
+  });
+}
+
+// Windows показывает вывод netsh в кодировке системной локали (обычно
+// CP866/CP1251 на русской Windows при запуске не из консоли) — execFile сам
+// получает Buffer, который Node по умолчанию трактует как utf8 и из-за этого
+// портит кириллические подписи полей ("Имя профиля" и т.п.). Сами значения,
+// которые нам нужны (SSID, проценты сигнала), почти всегда ASCII, так что
+// парсим построчно и не полагаемся на кириллические подписи — только на их
+// английские аналоги, которые Windows выводит, если системный язык — English,
+// ЛИБО на характерные позиции/знаки (двоеточие, проценты), работающие в обеих
+// локализациях.
+
+async function hasAdapter() {
+  const r = await run(['wlan', 'show', 'interfaces']);
+  // Без адаптера netsh явно говорит, что беспроводных интерфейсов нет —
+  // текст отличается по языку системы, поэтому проверяем код возврата тоже:
+  // с адаптером команда всегда завершается успешно (code 0), даже если он
+  // выключен или не подключён; без адаптера — отдельная ошибка.
+  if (!r.ok) return false;
+  const low = r.stdout.toLowerCase();
+  if (low.includes('no wireless interface') || low.includes('нет беспроводных интерфейсов')) return false;
+  return r.stdout.trim().length > 0;
+}
+
+function parseField(block, labelsEnRu) {
+  const lines = block.split(/\r?\n/);
+  for (const line of lines) {
+    const idx = line.indexOf(':');
+    if (idx < 0) continue;
+    const label = line.slice(0, idx).trim().toLowerCase();
+    if (labelsEnRu.some((l) => label.startsWith(l))) {
+      return line.slice(idx + 1).trim();
+    }
+  }
+  return null;
+}
+
+async function getInterfaceName() {
+  const r = await run(['wlan', 'show', 'interfaces']);
+  if (!r.ok) return null;
+  return parseField(r.stdout, ['name']) || 'Wi-Fi';
+}
+
+async function getCurrentSsid() {
+  const r = await run(['wlan', 'show', 'interfaces']);
+  if (!r.ok) return null;
+  const ssid = parseField(r.stdout, ['ssid']);
+  // У "SSID" и "BSSID" общий суффикс — отфильтруем по точному совпадению label,
+  // parseField уже возвращает по первому совпавшему полю "SSID" (BSSID не
+  // начинается с "ssid", так что коллизии нет).
+  return ssid || null;
+}
+
+// mode=bssid даёт более подробный and надёжный разбор (один блок на SSID, с
+// процентом сигнала) — обычный "show networks" без параметра иногда не
+// обновляет список, если точка доступа появилась только что.
+async function scanNetworks() {
+  await run(['wlan', 'show', 'networks', 'mode=bssid']); // форсируем пересканирование
+  const r = await run(['wlan', 'show', 'networks', 'mode=bssid'], 15000);
+  if (!r.ok) return [];
+  const blocks = r.stdout.split(/\r?\n\r?\n/);
+  const nets = [];
+  const seen = new Set();
+  for (const block of blocks) {
+    const m = block.match(/SSID\s+\d+\s*:\s*(.*)/i);
+    if (!m) continue;
+    const ssid = m[1].trim();
+    if (!ssid || seen.has(ssid)) continue;
+    seen.add(ssid);
+    const sigMatch = block.match(/Signal\s*:\s*(\d+)%/i);
+    const signal = sigMatch ? parseInt(sigMatch[1], 10) : null;
+    nets.push({ ssid, signal });
+  }
+  return nets.sort((a, b) => (b.signal || 0) - (a.signal || 0));
+}
+
+function escapeXml(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+}
+
+function profileXml(ssid, password) {
+  const name = escapeXml(ssid);
+  const open = !password;
+  const authEl = open
+    ? '<authentication>open</authentication><encryption>none</encryption>'
+    : '<authentication>WPA2PSK</authentication><encryption>AES</encryption>';
+  const sharedKey = open ? '' : `
+      <sharedKey>
+        <keyType>passPhrase</keyType>
+        <protected>false</protected>
+        <keyMaterial>${escapeXml(password)}</keyMaterial>
+      </sharedKey>`;
+  return `<?xml version="1.0"?>
+<WLANProfile xmlns="http://www.microsoft.com/networking/WLAN/profile/v1">
+  <name>${name}</name>
+  <SSIDConfig>
+    <SSID>
+      <name>${name}</name>
+    </SSID>
+  </SSIDConfig>
+  <connectionType>ESS</connectionType>
+  <connectionMode>manual</connectionMode>
+  <MSM>
+    <security>
+      ${authEl}${sharedKey}
+    </security>
+  </MSM>
+</WLANProfile>`;
+}
+
+// Подключиться к сети по имени: создаёт/обновляет Wi-Fi профиль и
+// подключается к нему. password = '' или null -> открытая сеть.
+async function connect(ssid, password) {
+  const os = require('os');
+  const path = require('path');
+  const fs = require('fs');
+  const tmpFile = path.join(os.tmpdir(), `torsher-wifi-${Date.now()}.xml`);
+  fs.writeFileSync(tmpFile, profileXml(ssid, password), 'utf16le');
+  try {
+    const add = await run(['wlan', 'add', 'profile', `filename=${tmpFile}`, 'user=current']);
+    if (!add.ok) return { ok: false, error: 'Не удалось сохранить профиль сети' };
+    const conn = await run(['wlan', 'connect', `name=${ssid}`, `ssid=${ssid}`]);
+    if (!conn.ok) return { ok: false, error: 'Не удалось начать подключение' };
+    return { ok: true };
+  } finally {
+    try { fs.unlinkSync(tmpFile); } catch (e) {}
+  }
+}
+
+async function waitForSsid(ssid, timeoutMs = 20000) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    const cur = await getCurrentSsid();
+    if (cur && cur === ssid) return true;
+    await new Promise((r) => setTimeout(r, 800));
+  }
+  return false;
+}
+
+async function connectToSetupAp(timeoutMs = 25000) {
+  const r = await connect(SETUP_AP_SSID, SETUP_AP_PASSWORD);
+  if (!r.ok) return r;
+  const ok = await waitForSsid(SETUP_AP_SSID, timeoutMs);
+  return ok ? { ok: true } : { ok: false, error: 'Не удалось подключиться к Torsher-Setup' };
+}
+
+module.exports = {
+  SETUP_AP_SSID,
+  hasAdapter,
+  getInterfaceName,
+  getCurrentSsid,
+  scanNetworks,
+  connect,
+  waitForSsid,
+  connectToSetupAp
+};

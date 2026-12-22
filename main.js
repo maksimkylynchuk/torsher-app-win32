@@ -1,6 +1,8 @@
 const { app, BrowserWindow, Tray, ipcMain, screen, nativeImage, dialog } = require('electron');
 const path = require('path');
 const lamp = require('./lamp');
+const wifi = require('./wifi');
+const setupWizard = require('./setupWizard');
 const { autoUpdater } = require('electron-updater');
 
 let win = null;
@@ -88,8 +90,15 @@ function positionWindowBottomRight(bounds) {
   const winBounds = win.getBounds();
   const margin = 10;
 
-  const x = Math.round(workArea.x + workArea.width - winBounds.width - margin);
-  const y = Math.round(workArea.y + workArea.height - winBounds.height - margin);
+  // Считаем правую и нижнюю границы рабочей области ЦЕЛЫМИ числами по
+  // отдельности (а не вычитаем дробную ширину/высоту одним выражением) —
+  // при дробном масштабировании экрана (125%, 150%) округление x и y
+  // по отдельности раньше могло отличаться на 1-2 пикселя, и отступ
+  // справа визуально получался чуть больше, чем снизу.
+  const right = Math.round(workArea.x + workArea.width);
+  const bottom = Math.round(workArea.y + workArea.height);
+  const x = right - winBounds.width - margin;
+  const y = bottom - winBounds.height - margin;
 
   win.setPosition(x, y, false);
 }
@@ -304,6 +313,14 @@ ipcMain.handle('lamp:getPcOn', () => lamp.getPcOn());
 ipcMain.handle('lamp:setPcOn', (e, v) => lamp.setPcOn(v));
 ipcMain.handle('lamp:getPcOff', () => lamp.getPcOff());
 ipcMain.handle('lamp:setPcOff', (e, v) => lamp.setPcOff(v));
+
+ipcMain.handle('lamp:getHomeKitQr', () => setupWizard.getHomeKitQr());
+
+ipcMain.handle('wifi:hasAdapter', () => wifi.hasAdapter());
+ipcMain.handle('wifi:startSearch', () => setupWizard.startSearch());
+ipcMain.handle('wifi:listNetworks', () => setupWizard.listNetworks());
+ipcMain.handle('wifi:connectHome', (e, ssid, password) => setupWizard.connectHome(ssid, password));
+ipcMain.handle('wifi:continueWithoutNetwork', () => setupWizard.continueWithoutNetwork());
 
 ipcMain.handle('app:getVersion', () => app.getVersion());
 ipcMain.handle('app:checkForUpdate', () => checkForAppUpdate(true));

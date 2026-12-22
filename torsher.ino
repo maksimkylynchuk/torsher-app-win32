@@ -50,6 +50,7 @@
 #include <HTTPUpdate.h>
 #include <Preferences.h>
 #include <WebServer.h>
+#include <DNSServer.h>
 #include <ESPmDNS.h>
 #include <WiFiUdp.h>
 #include <Update.h>
@@ -65,7 +66,7 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.9.1";
+const char *FW_VERSION = "1.10.0";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
 const int   API_PORT   = 8080;          // сюда стучится программа на компьютере
 // Отдельный предельно быстрый способ выключить лампу — один UDP-пакет без
@@ -76,6 +77,14 @@ const int   API_PORT   = 8080;          // сюда стучится прогр�
 const int   OFF_UDP_PORT = 4210;
 const char *OFF_UDP_MAGIC = "TORSHER-OFF";
 const char *OTA_PASSWORD = "123321";   // и для Arduino IDE OTA, и для заливки .bin из программы
+// Фиксированные (не случайные) код пары и Setup ID для HomeKit — чтобы
+// программа на компьютере могла сама построить тот же самый настоящий QR-код
+// (X-HM://...), не спрашивая лампу каждый раз заново. Заданы один раз здесь —
+// при желании смени оба значения (и то же самое место в приложении само
+// подтянет новые через /api/homekit).
+const char *HK_PAIRING_CODE = "46637726";  // показывается как 466-37-726
+const char *HK_QR_SETUP_ID  = "TRSR";      // ровно 4 буквы/цифры
+const int   HK_CATEGORY     = 5;           // Category::Lighting в HAP-спецификации
 // Замени ИМЯ_НА_GITHUB на свой логин. Репозиторий должен быть публичным.
 const char *UPDATE_VERSION_URL = "https://raw.githubusercontent.com/ИМЯ_НА_GITHUB/torsher-fw/main/version.txt";
 const char *UPDATE_BIN_URL     = "https://github.com/ИМЯ_НА_GITHUB/torsher-fw/releases/latest/download/torsher.bin";
@@ -520,6 +529,116 @@ void apiOptions() {
   httpApi.send(204);
 }
 
+// GET /api/homekit -> данные для построения настоящего QR-кода в приложении
+// на компьютере (см. torsher-app-win32/homekit.js): {"pairingCode":"46637726","setupId":"TRSR","category":5}
+void apiHomeKit() {
+  apiCors();
+  String json = "{\"pairingCode\":\"" + String(HK_PAIRING_CODE) + "\"" +
+                ",\"setupId\":\"" + String(HK_QR_SETUP_ID) + "\"" +
+                ",\"category\":" + String(HK_CATEGORY) + "}";
+  httpApi.send(200, "application/json", json);
+}
+
+// ------------------------------------------------------------------
+// Своя страница точки доступа "Torsher-Setup" для телефона, вместо
+// стандартной (и некрасивой) страницы HomeSpan — тёмная/янтарная, в стиле
+// самого приложения. Поднимаем Wi-Fi AP, DNS-редирект (чтобы телефон сам
+// показал страницу как "captive portal") и отдельный веб-сервер на 80 порту
+// (сам API-сервер лампы (httpApi) занимает порт 8080 и тут не используется —
+// в режиме точки доступа лампа ещё не подключена к домашней сети, так что
+// порт не пересекается).
+WebServer apPage(80);
+DNSServer apDns;
+const IPAddress AP_IP(192, 168, 4, 1);
+
+const char *AP_PAGE_CSS =
+  "body{margin:0;background:#0B0B0C;color:#F4F4F5;font-family:'Segoe UI',Inter,sans-serif}"
+  ".wrap{max-width:380px;margin:0 auto;padding:24px 18px}"
+  "h1{font-size:18px;font-weight:700;margin:0 0 4px}"
+  "p{font-size:13px;color:#8D8D93;margin:0 0 18px;line-height:1.4}"
+  ".net{display:block;width:100%;box-sizing:border-box;text-align:left;padding:14px 16px;"
+  "margin-bottom:8px;border-radius:14px;border:2px solid #161618;background:#161618;"
+  "color:#F4F4F5;font-size:14px;text-decoration:none}"
+  ".net:active{border-color:#F5D547}"
+  "input{width:100%;box-sizing:border-box;height:48px;padding:0 14px;margin-bottom:12px;"
+  "border-radius:14px;border:none;background:#202023;color:#F4F4F5;font-size:14px}"
+  "button{width:100%;height:52px;border:none;border-radius:16px;background:#F5D547;"
+  "color:#0B0B0C;font-size:15px;font-weight:700}";
+
+void apHome() {
+  int n = WiFi.scanNetworks();
+  String list = "";
+  for (int i = 0; i < n; i++) {
+    String ssid = WiFi.SSID(i);
+    if (ssid.length() == 0) continue;
+    list += "<a class=\"net\" href=\"/pick?ssid=" + ssid + "\">" + ssid + "</a>";
+  }
+  String html = "<!doctype html><html lang=\"ru\"><head><meta charset=\"utf-8\">"
+    "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+    "<title>Torsher</title><style>" + String(AP_PAGE_CSS) + "</style></head><body><div class=\"wrap\">"
+    "<h1>Настройка торшера</h1><p>Выбери домашнюю сеть, к которой подключить лампу.</p>" +
+    list + "</div></body></html>";
+  apPage.send(200, "text/html", html);
+}
+
+void apPick() {
+  String ssid = apPage.arg("ssid");
+  String html = "<!doctype html><html lang=\"ru\"><head><meta charset=\"utf-8\">"
+    "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+    "<title>Torsher</title><style>" + String(AP_PAGE_CSS) + "</style></head><body><div class=\"wrap\">"
+    "<h1>" + ssid + "</h1><p>Введи пароль от этой сети.</p>"
+    "<form action=\"/save\" method=\"POST\">"
+    "<input type=\"hidden\" name=\"ssid\" value=\"" + ssid + "\">"
+    "<input type=\"password\" name=\"pwd\" placeholder=\"Пароль Wi-Fi\" autofocus>"
+    "<button type=\"submit\">Подключить</button></form></div></body></html>";
+  apPage.send(200, "text/html", html);
+}
+
+void apSave() {
+  String ssid = apPage.arg("ssid");
+  String pwd = apPage.arg("pwd");
+  String html = "<!doctype html><html lang=\"ru\"><head><meta charset=\"utf-8\">"
+    "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+    "<title>Torsher</title><style>" + String(AP_PAGE_CSS) + "</style></head><body><div class=\"wrap\">"
+    "<h1>Готово</h1><p>Торшер перезагружается и подключается к «" + ssid + "».</p>"
+    "</div></body></html>";
+  apPage.send(200, "text/html", html);
+  if (ssid.length()) {
+    Serial.printf("[НАСТРОЙКА] сохраняю сеть \"%s\"\n", ssid.c_str());
+    delay(300);
+    homeSpan.setWifiCredentials(ssid.c_str(), pwd.c_str());
+    delay(300);
+    ESP.restart();
+  }
+}
+
+// Вызывается HomeSpan вместо своей стандартной страницы настройки (см.
+// homeSpan.setApFunction ниже) — когда лампа не привязана ни к одной сети
+// (или долгое удержание кнопки 2, см. handleButtons).
+void customSetupAP() {
+  WiFi.mode(WIFI_AP);
+  WiFi.softAPConfig(AP_IP, AP_IP, IPAddress(255, 255, 255, 0));
+  WiFi.softAP("Torsher-Setup", "torsher123");
+  delay(200);
+
+  apDns.start(53, "*", AP_IP);            // любое DNS-имя ведёт сюда — телефон сам предложит открыть страницу
+  apPage.on("/", HTTP_GET, apHome);
+  apPage.on("/pick", HTTP_GET, apPick);
+  apPage.on("/save", HTTP_POST, apSave);
+  apPage.onNotFound(apHome);              // стандартные captive-portal запросы ОС тоже ведём на главную
+  apPage.begin();
+  Serial.println("[НАСТРОЙКА] точка доступа Torsher-Setup поднята, страница на 192.168.4.1");
+
+  // HomeSpan ждёт от нас, что мы не выйдем из функции, пока не вызовем
+  // setWifiCredentials() (внутри apSave) — тот сам перезапускает устройство,
+  // так что этот цикл просто крутит DNS и веб-страницу до самого рестарта.
+  while (true) {
+    apDns.processNextRequest();
+    apPage.handleClient();
+    delay(2);
+  }
+}
+
 // ------------------------------------------------------------------
 void wifiBegin(const char *ssid, const char *pwd) {
   WiFi.begin(ssid, pwd);
@@ -541,9 +660,16 @@ void setup() {
 
   homeSpan.setApSSID("Torsher-Setup");
   homeSpan.setApPassword("torsher123");
+  homeSpan.setApFunction(customSetupAP);                       // своя страница вместо стандартной HomeSpan
   homeSpan.enableOTA(OTA_PASSWORD);                            // прошивка по Wi-Fi из Arduino IDE
   homeSpan.setSketchVersion(FW_VERSION);
   homeSpan.begin(Category::Lighting, "Floor Lamp");
+
+  // Фиксированные код пары и Setup ID — см. комментарий у HK_PAIRING_CODE
+  // выше. Вызываются ПОСЛЕ homeSpan.begin(): до этого момента NVS ещё не
+  // инициализирована, и сохранение кода могло не выполниться.
+  homeSpan.setPairingCode(HK_PAIRING_CODE);
+  homeSpan.setQRID(HK_QR_SETUP_ID);
 
   new SpanAccessory();
     new Service::AccessoryInformation();
@@ -585,6 +711,7 @@ void setup() {
   httpApi.on("/api/update/check", HTTP_POST, apiUpdateCheck);
   httpApi.on("/api/update/run", HTTP_POST, apiUpdateRun);
   httpApi.on("/api/ota", HTTP_POST, apiOtaComplete, apiOtaUpload);
+  httpApi.on("/api/homekit", HTTP_GET, apiHomeKit);
   httpApi.begin();
   Serial.printf("[ЛАМПА] локальный API на порту %d\n", API_PORT);
 

@@ -11,8 +11,9 @@
   },
   "dependencies": {
     "electron-store": "^8.2.0",
+    "electron-updater": "^6.3.0",
     "multicast-dns": "^7.2.5",
-    "electron-updater": "^6.3.0"
+    "qrcode": "^1.5.4"
   },
   "devDependencies": {
     "electron": "^32.0.0",
@@ -26,6 +27,9 @@
       "preload.js",
       "traymenu-preload.js",
       "lamp.js",
+      "wifi.js",
+      "homekit.js",
+      "setupWizard.js",
       "renderer/**/*",
       "build/**/*"
     ],

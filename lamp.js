@@ -455,7 +455,26 @@ function setPcOn(v) { store.set('pcOn', !!v); }
 function getPcOff() { return store.get('pcOff', false); }
 function setPcOff(v) { store.set('pcOff', !!v); }
 
+// Данные для HomeKit QR-кода — см. /api/homekit в torsher.ino. Берём их с
+// самой лампы (не хардкодим в двух местах), пока она доступна либо по уже
+// известному адресу, либо (во время мастера настройки) напрямую по
+// 192.168.4.1 — адресу точки доступа Torsher-Setup.
+async function getHomeKitInfo({ viaSetupAp = false } = {}) {
+  const hosts = viaSetupAp ? ['192.168.4.1'] : null;
+  for await (const host of (hosts ? (async function* () { for (const h of hosts) yield h; })() : candidateHosts())) {
+    try {
+      const res = await withTimeout((signal) => fetch(`${baseUrl(host)}/api/homekit`, { signal }));
+      if (!res.ok) continue;
+      return await res.json();
+    } catch (e) {
+      continue;
+    }
+  }
+  return null;
+}
+
 module.exports = {
   getStatus, setState, setStateSync, sendOffUdpFast, uploadFirmwareFile,
-  downloadAndUploadLatestFirmware, lampHost, setLampHost, getPcOn, setPcOn, getPcOff, setPcOff
+  downloadAndUploadLatestFirmware, lampHost, setLampHost, getPcOn, setPcOn, getPcOff, setPcOff,
+  getHomeKitInfo
 };

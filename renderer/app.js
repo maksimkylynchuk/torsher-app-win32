@@ -214,6 +214,8 @@ async function refreshDeviceScreen() {
   const pcOff = await window.lampApi.getPcOff();
   el('pcOffSwitch').classList.toggle('on', pcOff);
   el('pcOffSwitch').setAttribute('aria-pressed', String(pcOff));
+
+  loadDeviceHomeKitQr();
 }
 
 window.lampApi.getAppVersion().then((v) => { el('appVersion').textContent = v || '—'; });
@@ -334,25 +336,17 @@ el('autoSwitch').addEventListener('click', async () => {
 });
 
 
-// Ни отвязка от HomeKit, ни смена сети лампы не делаются по сети — это
-// физические действия прямо на лампе (так устроена прошивка). Вместо
-// немой кнопки показываем, что именно нужно сделать.
+// Если на компьютере нет Wi-Fi-адаптера вовсе (редко, но бывает на десктопах
+// без встроенного модуля) — автопоиск точки доступа невозможен, показываем
+// инструкцию для телефона вместо автоматического мастера.
 const HELP_CONTENT = {
-  unlink: {
-    title: 'Как отвязать от «Дома»',
-    steps: [
-      'Подойди к лампе.',
-      'Зажми обе сенсорные кнопки одновременно и держи 10 секунд.',
-      'Лампа отвяжется от Apple «Дом» — после этого её можно добавить заново как новое устройство.'
-    ]
-  },
   network: {
-    title: 'Как сменить сеть',
+    title: 'Настройка с телефона',
     steps: [
       'На лампе зажми и держи кнопку 2 (справа) 10 секунд — лампа поднимет свою точку доступа «Torsher-Setup».',
-      'На телефоне или компьютере подключись к Wi-Fi «Torsher-Setup».',
-      'Открой в браузере 192.168.4.1 — откроется страница лампы со списком доступных сетей.',
-      'Выбери нужную сеть, введи пароль и сохрани — лампа перезагрузится уже в новой сети и программа сама найдёт её там.'
+      'На телефоне подключись к Wi-Fi «Torsher-Setup» (пароль: torsher123).',
+      'Откроется страница лампы со списком доступных сетей — выбери нужную и введи пароль.',
+      'Лампа перезагрузится уже в новой сети, и программа сама найдёт её там.'
     ]
   }
 };
@@ -364,13 +358,159 @@ function showHelp(key) {
   el('view-help').classList.remove('hidden');
   requestAnimationFrame(reportSize);
 }
-el('unlinkBtn').addEventListener('click', () => showHelp('unlink'));
-el('changeNetBtn').addEventListener('click', () => showHelp('network'));
 el('helpBackBtn').addEventListener('click', () => {
   el('view-help').classList.add('hidden');
   el('view-device').classList.remove('hidden');
   requestAnimationFrame(reportSize);
 });
+
+// ===== Мастер настройки Wi-Fi (лампа не привязана ни к одной сети) =====
+function showSetupView(name) {
+  ['view-main', 'view-device', 'view-help', 'view-setup1', 'view-setup2', 'view-setup3'].forEach((id) => {
+    el(id).classList.toggle('hidden', id !== name);
+  });
+  requestAnimationFrame(reportSize);
+}
+
+let setupPollTimer = null;
+function stopSetupPoll() { if (setupPollTimer) { clearTimeout(setupPollTimer); setupPollTimer = null; } }
+
+function setSetup1Found(found) {
+  el('spinWrap').classList.toggle('found', found);
+  el('spinWrap').querySelector('.found-ring').style.display = found ? '' : 'none';
+  el('searchGlyph').style.display = found ? 'none' : '';
+  el('foundGlyph').style.display = found ? '' : 'none';
+  el('s1Title').textContent = found ? 'Лампа найдена' : 'Ищем лампу рядом';
+  el('s1Sub').innerHTML = found
+    ? 'Torsher-Setup · подключено'
+    : 'Включи торшер и подожди подключения.<br>Без знакомой сети он сам раздаёт<br>Wi-Fi «Torsher-Setup».';
+  el('s1Continue').classList.toggle('hidden', !found);
+}
+
+async function runSetup1() {
+  setSetup1Found(false);
+  showSetupView('view-setup1');
+  stopSetupPoll();
+
+  const hasAdapter = await window.lampApi.wifiHasAdapter();
+  if (!hasAdapter) { showHelp('network'); return; }
+
+  const tryOnce = async () => {
+    const r = await window.lampApi.wifiStartSearch();
+    if (r.ok) { setSetup1Found(true); return; }
+    if (r.reason === 'no-adapter') { showHelp('network'); return; }
+    // Лампа ещё не подняла точку доступа (например, не включена/не нажали
+    // кнопку) — пробуем ещё раз, пока пользователь не уйдёт с экрана.
+    setupPollTimer = setTimeout(tryOnce, 3000);
+  };
+  tryOnce();
+}
+
+el('changeNetBtn').addEventListener('click', runSetup1);
+el('setup1BackBtn').addEventListener('click', () => { stopSetupPoll(); showSetupView('view-device'); });
+el('s1ContinueBtn').addEventListener('click', (e) => { e.preventDefault(); stopSetupPoll(); runSetup2(); });
+
+// ----- Шаг 2: список сетей -----
+let currentNets = [];
+let openNet = null;
+
+function renderNets() {
+  const wrap = el('netsScroll');
+  wrap.innerHTML = '';
+  currentNets.forEach((n) => {
+    const item = document.createElement('div');
+    item.className = 'net-item' + (openNet === n.ssid ? ' open' : '');
+    const bars = (() => {
+      const lvl = n.signal >= 70 ? 3 : n.signal >= 35 ? 2 : 1;
+      const bar = (k) => lvl >= k ? 'var(--text)' : 'var(--line)';
+      return `<svg role="img" aria-label="Сигнал" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round">
+        <path d="M2 8.5a15 15 0 0 1 20 0" stroke="${bar(3)}"></path>
+        <path d="M5 12.5a10 10 0 0 1 14 0" stroke="${bar(2)}"></path>
+        <path d="M8.5 16a5 5 0 0 1 7 0" stroke="${bar(1)}"></path>
+        <circle cx="12" cy="19.5" r="1.2" fill="${bar(1)}" stroke="none"></circle></svg>`;
+    })();
+    item.innerHTML = `
+      <button class="net-btn" data-ssid="${n.ssid}"><span>${n.ssid}</span>${bars}</button>
+      ${openNet === n.ssid ? `<div class="net-expand">
+        <input type="password" placeholder="Пароль Wi-Fi от «${n.ssid}»" id="pwInput">
+        <a class="cta" href="#" id="connectBtn" style="height:48px;margin-top:4px">Подключить</a>
+      </div>` : ''}`;
+    wrap.appendChild(item);
+  });
+
+  wrap.querySelectorAll('.net-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const ssid = btn.getAttribute('data-ssid');
+      openNet = openNet === ssid ? null : ssid;
+      renderNets();
+    });
+  });
+  const connectBtn = el('connectBtn');
+  if (connectBtn) {
+    connectBtn.addEventListener('click', async (e) => {
+      e.preventDefault();
+      const ssid = openNet;
+      const pwd = el('pwInput').value;
+      connectBtn.textContent = 'Подключаю...';
+      const r = await window.lampApi.wifiConnectHome(ssid, pwd);
+      if (r.ok) { runSetup3(); }
+      else { connectBtn.textContent = 'Не получилось, попробовать ещё раз'; }
+    });
+  }
+  updateNetsFade();
+}
+
+function updateNetsFade() {
+  const el2 = el('netsScroll');
+  const top = el2.scrollTop > 2;
+  const bottom = (el2.scrollHeight - el2.scrollTop - el2.clientHeight) > 2;
+  el('netsFadeTop').classList.toggle('show', top);
+  el('netsFadeBottom').classList.toggle('show', bottom);
+}
+el('netsScroll').addEventListener('scroll', updateNetsFade);
+new ResizeObserver(updateNetsFade).observe(el('netsScroll'));
+
+async function loadNets() {
+  el('netsRefreshBtn').textContent = '...';
+  currentNets = await window.lampApi.wifiListNetworks();
+  el('netsRefreshBtn').textContent = 'Обновить';
+  renderNets();
+}
+
+function runSetup2() {
+  showSetupView('view-setup2');
+  openNet = null;
+  loadNets();
+}
+el('setup2BackBtn').addEventListener('click', () => runSetup1());
+el('netsRefreshBtn').addEventListener('click', loadNets);
+el('skipNetBtn').addEventListener('click', async () => {
+  await window.lampApi.wifiContinueWithoutNetwork();
+  showSetupView('view-main');
+});
+
+// ----- Шаг 3: готово + HomeKit -----
+async function runSetup3() {
+  showSetupView('view-setup3');
+  el('hkDigits').innerHTML = '<span>—</span><span>—</span><span>—</span>';
+  el('hkQr').innerHTML = '';
+  const qr = await window.lampApi.getHomeKitQr();
+  if (qr) {
+    const parts = qr.code.split('-');
+    el('hkDigits').innerHTML = parts.map((p) => `<span>${p}</span>`).join('');
+    el('hkQr').innerHTML = qr.svg;
+  }
+}
+el('s3DoneBtn').addEventListener('click', (e) => { e.preventDefault(); showSetupView('view-main'); });
+
+// ----- HomeKit-код в настройках (для повторного добавления в «Дом») -----
+async function loadDeviceHomeKitQr() {
+  const qr = await window.lampApi.getHomeKitQr();
+  if (!qr) return;
+  const parts = qr.code.split('-');
+  el('deviceHkDigits').innerHTML = parts.map((p) => `<span>${p}</span>`).join('');
+  el('deviceHkQr').innerHTML = qr.svg;
+}
 
 // ----- Получение статуса от лампы -----
 window.lampApi.onStatus((status) => {

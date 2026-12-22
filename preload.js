@@ -17,5 +17,13 @@ contextBridge.exposeInMainWorld('lampApi', {
   getAutostart: () => ipcRenderer.invoke('app:getAutostart'),
   setAutostart: (v) => ipcRenderer.invoke('app:setAutostart', v),
   quit: () => ipcRenderer.invoke('app:quit'),
-  resizeWindow: (height) => ipcRenderer.invoke('app:resizeWindow', height)
+  resizeWindow: (height) => ipcRenderer.invoke('app:resizeWindow', height),
+
+  getHomeKitQr: () => ipcRenderer.invoke('lamp:getHomeKitQr'),
+
+  wifiHasAdapter: () => ipcRenderer.invoke('wifi:hasAdapter'),
+  wifiStartSearch: () => ipcRenderer.invoke('wifi:startSearch'),
+  wifiListNetworks: () => ipcRenderer.invoke('wifi:listNetworks'),
+  wifiConnectHome: (ssid, password) => ipcRenderer.invoke('wifi:connectHome', ssid, password),
+  wifiContinueWithoutNetwork: () => ipcRenderer.invoke('wifi:continueWithoutNetwork')
 });
