@@ -300,7 +300,7 @@ async function downloadAndUploadLatestFirmware(onStage) {
   const fs = require('fs');
   const tmpFile = path.join(os.tmpdir(), `torsher-${info.version}.bin`);
   try {
-    const fileRes = await withTimeout((signal) => fetch(info.url, { signal }), 15000);
+    const fileRes = await withTimeout((signal) => fetch(info.url, { signal }), 30000);
     if (!fileRes.ok) return { ok: false, error: `Не удалось скачать прошивку (${fileRes.status})` };
     const buf = Buffer.from(await fileRes.arrayBuffer());
     fs.writeFileSync(tmpFile, buf);
@@ -331,7 +331,7 @@ async function uploadFirmwareFile(filePath) {
           method: 'POST',
           body: form,
           signal
-        }), 30000
+        }), 120000  // запись ~1.7МБ во флеш по Wi-Fi может занять больше 30с при слабом сигнале
       );
       if (res.ok) return { ok: true };
       if (res.status === 401) return { ok: false, error: 'Неверный пароль OTA на лампе' };
