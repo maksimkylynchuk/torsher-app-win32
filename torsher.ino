@@ -65,7 +65,7 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.7";
+const char *FW_VERSION = "1.8";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
 const int   API_PORT   = 8080;          // сюда стучится программа на компьютере
 // Отдельный предельно быстрый способ выключить лампу — один UDP-пакет без
@@ -589,8 +589,25 @@ void setup() {
   Serial.printf("[ЛАМПА] прошивка версии %s\n", FW_VERSION);
 }
 
+// HomeSpan сам активно использует mDNS для анонса HomeKit-аксессуара, и
+// работает с ним в своём собственном цикле (homeSpan.poll()) — есть шанс,
+// что он время от времени переустанавливает mDNS-имя устройства под себя,
+// из-за чего наше "torsher" могло "слетать" почти сразу после того, как мы
+// один раз выставили его в setup(). Поэтому не полагаемся на один
+// однократный вызов при старте, а подтверждаем своё mDNS-имя регулярно —
+// MDNS.begin()/addService() безопасно вызывать повторно (не делают ничего
+// плохого, если имя и так уже наше).
+unsigned long lastMdnsRefresh = 0;
+
 void loop() {
   homeSpan.poll();
   httpApi.handleClient();
   pollOffUdp();
+
+  if (millis() - lastMdnsRefresh > 15000) {
+    lastMdnsRefresh = millis();
+    if (MDNS.begin(MDNS_NAME)) {
+      MDNS.addService("http", "tcp", API_PORT);
+    }
+  }
 }
