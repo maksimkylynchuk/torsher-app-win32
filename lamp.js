@@ -320,6 +320,18 @@ async function downloadAndUploadLatestFirmware(onStage) {
   return { ...result, version: info.version };
 }
 
+// Node/undici при сетевых ошибках fetch() часто кидает общее "fetch failed",
+// пряча настоящую причину в e.cause (ECONNRESET, ETIMEDOUT, EHOSTUNREACH и
+// т.п.) — разворачиваем её, чтобы видеть, что реально произошло.
+function describeNetworkError(e) {
+  if (e && e.name === 'AbortError') return 'не дождались ответа от лампы (таймаут)';
+  const code = e && e.cause && e.cause.code;
+  const causeMsg = e && e.cause && e.cause.message;
+  const base = (e && e.message) || String(e);
+  if (code || causeMsg) return `${base} (${code || causeMsg})`;
+  return base;
+}
+
 async function uploadFirmwareFile(filePath) {
   const fs = require('fs');
   const data = fs.readFileSync(filePath);
@@ -350,10 +362,11 @@ async function uploadFirmwareFile(filePath) {
       // Не глотаем причину молча — если лампа найдена (адрес есть), но сам
       // запрос всё равно не прошёл, это не "лампа не в сети", а что-то
       // другое (таймаут, разрыв соединения и т д) — полезно видеть, что
-      // именно, а не только общее "не в сети".
-      lastError = (e && e.name === 'AbortError')
-        ? 'не дождались ответа от лампы (таймаут)'
-        : (e && e.message) || String(e);
+      // именно, а не только общее "не в сети". Node/undici при сетевых
+      // ошибках часто кидает общее "fetch failed", а настоящая причина
+      // (ECONNRESET, ETIMEDOUT и т п.) лежит внутри e.cause — её тоже
+      // вытаскиваем, иначе её не видно.
+      lastError = `[${host}] ` + describeNetworkError(e);
       continue;
     }
   }
