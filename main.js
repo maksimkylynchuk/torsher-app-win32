@@ -300,8 +300,6 @@ ipcMain.handle('lamp:uploadFirmware', async () => {
   if (win && !win.isDestroyed()) win.webContents.send('lamp:otaStage', 'uploading');
   return lamp.uploadFirmwareFile(result.filePaths[0]);
 });
-ipcMain.handle('lamp:getHost', () => lamp.lampHost());
-ipcMain.handle('lamp:setHost', (e, host) => lamp.setLampHost(host));
 ipcMain.handle('lamp:getPcOn', () => lamp.getPcOn());
 ipcMain.handle('lamp:setPcOn', (e, v) => lamp.setPcOn(v));
 ipcMain.handle('lamp:getPcOff', () => lamp.getPcOff());
@@ -315,7 +313,6 @@ ipcMain.handle('app:setAutostart', (e, value) => {
   app.setLoginItemSettings({ openAtLogin: value });
   return app.getLoginItemSettings().openAtLogin;
 });
-ipcMain.handle('app:hideWindow', () => win && win.hide());
 ipcMain.handle('app:quit', () => app.quit());
 ipcMain.handle('app:resizeWindow', (e, height) => resizeToContent(height));
 

@@ -288,7 +288,9 @@ async function fetchLatestFirmwareAsset() {
 }
 
 async function downloadAndUploadLatestFirmware(onStage) {
-  const emit = (s) => { try { if (onStage) onStage(s); } catch (e) {} };
+  // Везде шлём { stage, percent } — percent может быть не указан (undefined),
+  // тогда на кнопке просто текст стадии без процента и без заливки.
+  const emit = (stage, percent) => { try { if (onStage) onStage({ stage, percent }); } catch (e) {} };
   let info;
   try {
     info = await fetchLatestFirmwareAsset();
@@ -306,16 +308,15 @@ async function downloadAndUploadLatestFirmware(onStage) {
   const path = require('path');
   const fs = require('fs');
   const tmpFile = path.join(os.tmpdir(), `torsher-${info.version}.bin`);
+  emit('downloading', 0);
   try {
-    const fileRes = await withTimeout((signal) => fetch(info.url, { signal }), 30000);
-    if (!fileRes.ok) return { ok: false, error: `Не удалось скачать прошивку (${fileRes.status})` };
-    const buf = Buffer.from(await fileRes.arrayBuffer());
+    const buf = await fetchBufferWithProgress(info.url, (p) => emit('downloading', p));
     fs.writeFileSync(tmpFile, buf);
   } catch (e) {
     return { ok: false, error: 'Не удалось скачать прошивку с GitHub' };
   }
-  emit('uploading');
-  const result = await uploadFirmwareFile(tmpFile);
+  emit('uploading', 0);
+  const result = await uploadFirmwareFile(tmpFile, (p) => emit('uploading', p));
   try { fs.unlinkSync(tmpFile); } catch (e) {}
   if (result.ok) return { ...result, version: info.version };
   // Лампа перезагружается сразу после успешной заливки — иногда она рвёт
@@ -357,7 +358,30 @@ function describeNetworkError(e) {
 // на не самом уверенном Wi-Fi не всегда с этим справляется и рвёт
 // соединение (UND_ERR_SOCKET) на большом файле. Пауза между кусками даёт
 // лампе время разгрести буфер и записать во флеш, не захлёбываясь.
-function postFirmwareRaw(host, data) {
+// Скачивает файл с явным прогрессом (для заливки кнопки процентом) — fetch
+// сам по себе отдаёт тело только целиком, поэтому читаем поток вручную.
+async function fetchBufferWithProgress(url, onProgress) {
+  const res = await withTimeout((signal) => fetch(url, { signal }), 15000);
+  if (!res.ok) throw new Error(`Не удалось скачать (${res.status})`);
+  const total = Number(res.headers.get('content-length')) || 0;
+  if (!res.body || !total) {
+    // Нет длины или потока — просто скачиваем целиком, без процента.
+    return Buffer.from(await res.arrayBuffer());
+  }
+  const reader = res.body.getReader();
+  const chunks = [];
+  let received = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    received += value.length;
+    if (onProgress) onProgress(Math.min(99, Math.round((received / total) * 100)));
+  }
+  return Buffer.concat(chunks.map((c) => Buffer.from(c)));
+}
+
+function postFirmwareRaw(host, data, onProgress) {
   const http = require('http');
   return new Promise((resolve) => {
     const boundary = '----torsherfw' + Date.now();
@@ -395,6 +419,7 @@ function postFirmwareRaw(host, data) {
       const slice = full.subarray(offset, Math.min(offset + CHUNK, full.length));
       offset += slice.length;
       const canContinue = req.write(slice);
+      if (onProgress) onProgress(Math.min(99, Math.round((offset / full.length) * 100)));
       if (canContinue) setImmediate(writeNext);
       else req.once('drain', writeNext);
     }
@@ -402,14 +427,14 @@ function postFirmwareRaw(host, data) {
   });
 }
 
-async function uploadFirmwareFile(filePath) {
+async function uploadFirmwareFile(filePath, onProgress) {
   const fs = require('fs');
   const data = fs.readFileSync(filePath);
   let lastError = null;
   let tried = 0;
   for await (const host of candidateHosts({ forceScan: true })) {
     tried++;
-    const r = await postFirmwareRaw(host, data);
+    const r = await postFirmwareRaw(host, data, onProgress);
     if (r.ok) return { ok: true };
     if (r.status === 401) return { ok: false, error: 'Неверный пароль OTA на лампе' };
     if (r.status) return { ok: false, error: `Лампа ответила ошибкой (${r.status})` };

@@ -202,7 +202,6 @@ async function refreshDeviceScreen() {
   el('fwVersion').textContent = state.fw || '—';
   el('wifiSsid').textContent = state.online ? (state.ssid || 'Подключено') : 'Нет связи';
   el('wifiIp').textContent = state.online ? (state.ip || '') : '';
-  el('lampHostInput').value = await window.lampApi.getHost();
 
   const autostart = await window.lampApi.getAutostart();
   el('autoSwitch').classList.toggle('on', autostart);
@@ -238,30 +237,59 @@ el('appUpdateBtn').addEventListener('click', async () => {
 let fwBusy = false;
 let fwActiveBtn = null;
 
-window.lampApi.onOtaStage((stage) => {
+// Заливаем кнопку слева направо через CSS-переменную --p (тот же приём, что
+// и у ползунков громкости/яркости) и дописываем % прямо в текст кнопки.
+function setBtnProgress(btn, label, percent) {
+  if (typeof percent === 'number') {
+    btn.textContent = `${label} ${percent}%`;
+    btn.classList.add('progress');
+    btn.style.setProperty('--p', percent + '%');
+  } else {
+    btn.textContent = label;
+    btn.classList.remove('progress');
+    btn.style.removeProperty('--p');
+  }
+}
+
+function clearBtnProgress(btn) {
+  btn.classList.remove('progress');
+  btn.style.removeProperty('--p');
+}
+
+let fwStatusTimer = null;
+function setFwStatus(text) {
+  if (fwStatusTimer) { clearTimeout(fwStatusTimer); fwStatusTimer = null; }
+  el('fwUploadStatus').textContent = text;
+  if (text) fwStatusTimer = setTimeout(() => { el('fwUploadStatus').textContent = ''; }, 10000);
+}
+
+window.lampApi.onOtaStage(({ stage, percent } = {}) => {
   if (!fwActiveBtn) return;
-  if (stage === 'downloading') fwActiveBtn.textContent = 'Скачиваю прошивку с GitHub...';
-  else if (stage === 'uploading') fwActiveBtn.textContent = 'Заливаю прошивку на лампу...';
-  else if (stage === 'verifying') fwActiveBtn.textContent = 'Проверяю, обновилась ли лампа...';
+  // Короткие подписи — кнопка узкая (половина ширины карточки), на полной
+  // фразе с процентом текст просто обрежется и процента не будет видно.
+  if (stage === 'downloading') setBtnProgress(fwActiveBtn, 'Скачиваю', percent);
+  else if (stage === 'uploading') setBtnProgress(fwActiveBtn, 'Заливаю', percent);
+  else if (stage === 'verifying') setBtnProgress(fwActiveBtn, 'Проверяю...', undefined);
 });
 
 el('fwGithubBtn').addEventListener('click', async () => {
   if (fwBusy) return;
   fwBusy = true;
   fwActiveBtn = el('fwGithubBtn');
-  el('fwUploadStatus').textContent = '';
+  setFwStatus('');
   fwActiveBtn.textContent = 'Проверяю версию...';
   const r = await window.lampApi.updateFirmwareFromGithub();
   fwBusy = false;
+  clearBtnProgress(fwActiveBtn);
   fwActiveBtn.textContent = 'Обновить';
   fwActiveBtn = null;
   if (r.ok && r.upToDate) {
-    el('fwUploadStatus').textContent = `На лампе уже последняя версия (${r.version})`;
+    setFwStatus(`На лампе уже последняя версия (${r.version})`);
   } else if (r.ok) {
-    el('fwUploadStatus').textContent = `Готово — залита версия ${r.version}, лампа перезагружается`;
+    setFwStatus(`Готово — залита версия ${r.version}, лампа перезагружается`);
     el('fwVersion').textContent = r.version;
   } else {
-    el('fwUploadStatus').textContent = 'Не получилось: ' + (r.error || 'неизвестная ошибка');
+    setFwStatus('Не получилось: ' + (r.error || 'неизвестная ошибка'));
   }
 });
 
@@ -269,17 +297,18 @@ el('fwUploadBtn').addEventListener('click', async () => {
   if (fwBusy) return;
   fwBusy = true;
   fwActiveBtn = el('fwUploadBtn');
-  el('fwUploadStatus').textContent = '';
+  setFwStatus('');
   fwActiveBtn.textContent = 'Открываю выбор файла...';
   const r = await window.lampApi.uploadFirmware();
   fwBusy = false;
+  clearBtnProgress(fwActiveBtn);
   fwActiveBtn.textContent = 'Выбрать файл';
   fwActiveBtn = null;
   if (r.canceled) return;
   if (r.ok) {
-    el('fwUploadStatus').textContent = 'Готово — лампа перезагружается с новой прошивкой';
+    setFwStatus('Готово — лампа перезагружается с новой прошивкой');
   } else {
-    el('fwUploadStatus').textContent = 'Не получилось: ' + (r.error || 'неизвестная ошибка');
+    setFwStatus('Не получилось: ' + (r.error || 'неизвестная ошибка'));
   }
 });
 
@@ -304,7 +333,6 @@ el('autoSwitch').addEventListener('click', async () => {
   el('autoSwitch').setAttribute('aria-pressed', String(next));
 });
 
-el('hideBtn').addEventListener('click', () => window.lampApi.hideWindow());
 
 // Ни отвязка от HomeKit, ни смена сети лампы не делаются по сети — это
 // физические действия прямо на лампе (так устроена прошивка). Вместо
@@ -324,8 +352,7 @@ const HELP_CONTENT = {
       'На лампе зажми и держи кнопку 2 (справа) 10 секунд — лампа поднимет свою точку доступа «Torsher-Setup».',
       'На телефоне или компьютере подключись к Wi-Fi «Torsher-Setup».',
       'Открой в браузере 192.168.4.1 — откроется страница лампы со списком доступных сетей.',
-      'Выбери нужную сеть, введи пароль и сохрани — лампа перезагрузится уже в новой сети.',
-      'После этого впиши её новый адрес ниже в поле «Адрес лампы», если авто-поиск не найдёт её сам.'
+      'Выбери нужную сеть, введи пароль и сохрани — лампа перезагрузится уже в новой сети и программа сама найдёт её там.'
     ]
   }
 };
@@ -343,14 +370,6 @@ el('helpBackBtn').addEventListener('click', () => {
   el('view-help').classList.add('hidden');
   el('view-device').classList.remove('hidden');
   requestAnimationFrame(reportSize);
-});
-
-el('saveHostBtn').addEventListener('click', async () => {
-  const v = el('lampHostInput').value.trim();
-  if (!v) return;
-  await window.lampApi.setHost(v);
-  el('saveHostBtn').textContent = 'Сохранено';
-  setTimeout(() => { el('saveHostBtn').textContent = 'Сохранить'; }, 1500);
 });
 
 // ----- Получение статуса от лампы -----

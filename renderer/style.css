@@ -157,6 +157,11 @@ input.warm::-moz-range-progress { background: transparent; }
 }
 .btn-wide.accent { background: var(--accent); color: var(--bg); }
 .btn-wide.tile { background: var(--tile); color: var(--text); }
+.btn-wide.progress {
+  background: linear-gradient(to right, var(--accent) var(--p, 0%), var(--tile) var(--p, 0%));
+  color: var(--bg);
+  transition: background 0.15s linear;
+}
 .btn-wide.compact { height: 40px; font-size: 14px; }
 
 .btn-row { display: flex; gap: 8px; }

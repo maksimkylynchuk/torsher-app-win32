@@ -7,8 +7,6 @@ contextBridge.exposeInMainWorld('lampApi', {
   updateFirmwareFromGithub: () => ipcRenderer.invoke('lamp:updateFirmwareFromGithub'),
   getAppVersion: () => ipcRenderer.invoke('app:getVersion'),
   checkForAppUpdate: () => ipcRenderer.invoke('app:checkForUpdate'),
-  getHost: () => ipcRenderer.invoke('lamp:getHost'),
-  setHost: (host) => ipcRenderer.invoke('lamp:setHost', host),
   getPcOn: () => ipcRenderer.invoke('lamp:getPcOn'),
   setPcOn: (v) => ipcRenderer.invoke('lamp:setPcOn', v),
   getPcOff: () => ipcRenderer.invoke('lamp:getPcOff'),
@@ -18,7 +16,6 @@ contextBridge.exposeInMainWorld('lampApi', {
 
   getAutostart: () => ipcRenderer.invoke('app:getAutostart'),
   setAutostart: (v) => ipcRenderer.invoke('app:setAutostart', v),
-  hideWindow: () => ipcRenderer.invoke('app:hideWindow'),
   quit: () => ipcRenderer.invoke('app:quit'),
   resizeWindow: (height) => ipcRenderer.invoke('app:resizeWindow', height)
 });
