@@ -65,7 +65,7 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.8";
+const char *FW_VERSION = "1.9";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
 const int   API_PORT   = 8080;          // сюда стучится программа на компьютере
 // Отдельный предельно быстрый способ выключить лампу — один UDP-пакет без
@@ -492,6 +492,11 @@ void apiOtaUpload() {
   } else if (upload.status == UPLOAD_FILE_WRITE) {
     if (!g_otaAuthOk) return;
     if (Update.write(upload.buf, upload.currentSize) != upload.currentSize) Update.printError(Serial);
+    // Файл идёт кусками по ~1.5КБ, то есть на 1.7МБ — больше тысячи кусков
+    // подряд без единой передышки. Без yield() сторожевой таймер иногда
+    // перезагружал лампу прямо посреди заливки (выглядело со стороны
+    // программы как внезапный обрыв соединения, "fetch failed").
+    yield();
   } else if (upload.status == UPLOAD_FILE_END) {
     if (!g_otaAuthOk) return;
     if (Update.end(true)) Serial.printf("[ОБНОВЛЕНИЕ] успешно, %u байт\n", upload.totalSize);
