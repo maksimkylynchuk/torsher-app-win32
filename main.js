@@ -221,6 +221,16 @@ function checkForAppUpdate(manual = false) {
   });
 }
 
+// Без этого обработчика electron-updater при ошибке показывает своё сырое
+// системное окно с полным текстом ошибки и стеком вызовов (так и было видно
+// пользователю "Cannot find latest.yml..." целиком) — перехватываем сами и
+// показываем короткое понятное сообщение, как и при обычном сбое проверки.
+autoUpdater.on('error', (e) => {
+  console.log('[обновление программы]', e && e.message);
+  if (manualCheck) notify('Floor Lamp', 'Не удалось проверить обновления: ' + (e && e.message));
+  manualCheck = false;
+});
+
 autoUpdater.on('update-not-available', () => {
   if (manualCheck) notify('Floor Lamp', 'У вас установлена последняя версия.');
   manualCheck = false;

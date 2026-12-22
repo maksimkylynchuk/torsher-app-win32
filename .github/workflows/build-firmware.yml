@@ -67,3 +67,11 @@ jobs:
           tag_name: firmware-v${{ steps.ver.outputs.version }}
           name: Прошивка торшера v${{ steps.ver.outputs.version }}
           files: torsher.bin
+          # ВАЖНО: pre-release, а не обычный релиз — иначе GitHub считает его
+          # "последним релизом" репозитория, и автообновление самой программы
+          # (electron-updater, main.js) находит вместо latest.yml эту прошивку
+          # и падает с ошибкой "Cannot find latest.yml". Сама программа ищет
+          # прошивку не через "последний релиз", а перебором всех релизов по
+          # префиксу тега "firmware-" (см. fetchLatestFirmwareAsset в lamp.js),
+          # так что pre-release этому не мешает.
+          prerelease: true
