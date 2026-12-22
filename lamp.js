@@ -340,11 +340,66 @@ async function downloadAndUploadLatestFirmware(onStage) {
 // т.п.) — разворачиваем её, чтобы видеть, что реально произошло.
 function describeNetworkError(e) {
   if (e && e.name === 'AbortError') return 'не дождались ответа от лампы (таймаут)';
-  const code = e && e.cause && e.cause.code;
+  // У http.request() код ошибки лежит прямо в e.code; у fetch/undici —
+  // часто спрятан глубже, в e.cause.
+  const code = (e && e.code) || (e && e.cause && e.cause.code);
   const causeMsg = e && e.cause && e.cause.message;
   const base = (e && e.message) || String(e);
   if (code || causeMsg) return `${base} (${code || causeMsg})`;
   return base;
+}
+
+// Шлём файл "вручную" через http.request, а не fetch+FormData: кусками по
+// 1КБ, дожидаясь, пока лампа реально примет предыдущий кусок (backpressure —
+// req.write() возвращает false, если внутренний буфер сокета ещё не
+// опустошён, и тогда ждём событие 'drain'). fetch отправляет тело разом,
+// как получится по скорости сети — слабый ESP32 с его маленьким TCP-стеком
+// на не самом уверенном Wi-Fi не всегда с этим справляется и рвёт
+// соединение (UND_ERR_SOCKET) на большом файле. Пауза между кусками даёт
+// лампе время разгрести буфер и записать во флеш, не захлёбываясь.
+function postFirmwareRaw(host, data) {
+  const http = require('http');
+  return new Promise((resolve) => {
+    const boundary = '----torsherfw' + Date.now();
+    const pre = Buffer.from(
+      `--${boundary}\r\n` +
+      'Content-Disposition: form-data; name="firmware"; filename="torsher.bin"\r\n' +
+      'Content-Type: application/octet-stream\r\n\r\n'
+    );
+    const post = Buffer.from(`\r\n--${boundary}--\r\n`);
+    const full = Buffer.concat([pre, data, post]);
+
+    const req = http.request({
+      host,
+      port: DEFAULT_PORT,
+      path: `/api/ota?pwd=${OTA_PASSWORD}`,
+      method: 'POST',
+      headers: {
+        'Content-Type': `multipart/form-data; boundary=${boundary}`,
+        'Content-Length': full.length,
+        'Connection': 'close'
+      },
+      timeout: 120000
+    }, (res) => {
+      let body = '';
+      res.on('data', (c) => { body += c; });
+      res.on('end', () => resolve({ ok: res.statusCode === 200, status: res.statusCode, body }));
+    });
+    req.on('timeout', () => req.destroy(new Error('таймаут')));
+    req.on('error', (e) => resolve({ ok: false, netError: describeNetworkError(e) }));
+
+    const CHUNK = 1024;
+    let offset = 0;
+    function writeNext() {
+      if (offset >= full.length) { req.end(); return; }
+      const slice = full.subarray(offset, Math.min(offset + CHUNK, full.length));
+      offset += slice.length;
+      const canContinue = req.write(slice);
+      if (canContinue) setImmediate(writeNext);
+      else req.once('drain', writeNext);
+    }
+    writeNext();
+  });
 }
 
 async function uploadFirmwareFile(filePath) {
@@ -354,36 +409,13 @@ async function uploadFirmwareFile(filePath) {
   let tried = 0;
   for await (const host of candidateHosts({ forceScan: true })) {
     tried++;
-    try {
-      // Важно: ESP32 WebServer вызывает обработчик загрузки файла (а значит
-      // и проверку пароля в apiOtaUpload) только для тела в формате
-      // multipart/form-data — сырые байты (application/octet-stream) он
-      // молча игнорирует, из-за чего пароль как бы никогда не проверяется
-      // и лампа всегда отвечает "неверный пароль". FormData здесь решает
-      // именно это: fetch сам проставит правильный Content-Type с boundary.
-      const form = new FormData();
-      form.append('firmware', new Blob([data]), 'torsher.bin');
-      const res = await withTimeout((signal) =>
-        fetch(`${baseUrl(host)}/api/ota?pwd=${OTA_PASSWORD}`, {
-          method: 'POST',
-          body: form,
-          signal
-        }), 120000  // запись ~1.7МБ во флеш по Wi-Fi может занять больше 30с при слабом сигнале
-      );
-      if (res.ok) return { ok: true };
-      if (res.status === 401) return { ok: false, error: 'Неверный пароль OTA на лампе' };
-      return { ok: false, error: `Лампа ответила ошибкой (${res.status})` };
-    } catch (e) {
-      // Не глотаем причину молча — если лампа найдена (адрес есть), но сам
-      // запрос всё равно не прошёл, это не "лампа не в сети", а что-то
-      // другое (таймаут, разрыв соединения и т д) — полезно видеть, что
-      // именно, а не только общее "не в сети". Node/undici при сетевых
-      // ошибках часто кидает общее "fetch failed", а настоящая причина
-      // (ECONNRESET, ETIMEDOUT и т п.) лежит внутри e.cause — её тоже
-      // вытаскиваем, иначе её не видно.
-      lastError = `[${host}] ` + describeNetworkError(e);
-      continue;
-    }
+    const r = await postFirmwareRaw(host, data);
+    if (r.ok) return { ok: true };
+    if (r.status === 401) return { ok: false, error: 'Неверный пароль OTA на лампе' };
+    if (r.status) return { ok: false, error: `Лампа ответила ошибкой (${r.status})` };
+    // Сетевая ошибка (а не ответ лампы) — не глотаем причину молча, иначе
+    // всё подряд превращается в неинформативное "лампа не в сети".
+    lastError = `[${host}] ${r.netError}`;
   }
   if (tried > 0) {
     return { ok: false, error: `Не удалось связаться с лампой: ${lastError}` };
