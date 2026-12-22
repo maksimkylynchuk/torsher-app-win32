@@ -138,7 +138,14 @@ async function scanSubnetForLamp() {
 // Асинхронный генератор, а не обычный массив: подсеть сканируем ЛЕНИВО —
 // только если вызывающий код дошёл до конца быстрых вариантов (значит, все
 // они уже не сработали), а не на каждый опрос статуса раз в 4 секунды.
-async function* candidateHosts() {
+// forceScan: игнорировать таймаут между сканами подсети. Обычный опрос
+// статуса раз в 4с не должен запускать скан при каждом тике, а вот
+// однократное действие по клику пользователя (например заливка прошивки)
+// должно иметь право просканировать сеть, даже если недавно уже сканировали
+// по другому поводу — иначе быстрые варианты могли все не сработать, а
+// единственный реальный способ найти лампу (скан) молча пропускался из-за
+// кулдауна, и получалось "лампа не в сети", хотя лампа была на связи.
+async function* candidateHosts({ forceScan = false } = {}) {
   const host = lampHost();
   const resolved = await resolveConfiguredHost();
   const lastIp = store.get('lampLastIp', null);
@@ -147,7 +154,7 @@ async function* candidateHosts() {
     if (h && !seen.has(h)) { seen.add(h); yield h; }
   }
   const now = Date.now();
-  if (now - lastScanAttempt >= SCAN_COOLDOWN_MS) {
+  if (forceScan || now - lastScanAttempt >= SCAN_COOLDOWN_MS) {
     lastScanAttempt = now;
     const found = await scanSubnetForLamp();
     if (found && !seen.has(found)) { seen.add(found); yield found; }
@@ -316,7 +323,10 @@ async function downloadAndUploadLatestFirmware(onStage) {
 async function uploadFirmwareFile(filePath) {
   const fs = require('fs');
   const data = fs.readFileSync(filePath);
-  for await (const host of candidateHosts()) {
+  let lastError = null;
+  let tried = 0;
+  for await (const host of candidateHosts({ forceScan: true })) {
+    tried++;
     try {
       // Важно: ESP32 WebServer вызывает обработчик загрузки файла (а значит
       // и проверку пароля в apiOtaUpload) только для тела в формате
@@ -337,8 +347,18 @@ async function uploadFirmwareFile(filePath) {
       if (res.status === 401) return { ok: false, error: 'Неверный пароль OTA на лампе' };
       return { ok: false, error: `Лампа ответила ошибкой (${res.status})` };
     } catch (e) {
+      // Не глотаем причину молча — если лампа найдена (адрес есть), но сам
+      // запрос всё равно не прошёл, это не "лампа не в сети", а что-то
+      // другое (таймаут, разрыв соединения и т д) — полезно видеть, что
+      // именно, а не только общее "не в сети".
+      lastError = (e && e.name === 'AbortError')
+        ? 'не дождались ответа от лампы (таймаут)'
+        : (e && e.message) || String(e);
       continue;
     }
+  }
+  if (tried > 0) {
+    return { ok: false, error: `Не удалось связаться с лампой: ${lastError}` };
   }
   return { ok: false, error: 'Лампа не в сети' };
 }
