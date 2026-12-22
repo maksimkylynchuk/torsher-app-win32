@@ -242,6 +242,7 @@ window.lampApi.onOtaStage((stage) => {
   if (!fwActiveBtn) return;
   if (stage === 'downloading') fwActiveBtn.textContent = 'Скачиваю прошивку с GitHub...';
   else if (stage === 'uploading') fwActiveBtn.textContent = 'Заливаю прошивку на лампу...';
+  else if (stage === 'verifying') fwActiveBtn.textContent = 'Проверяю, обновилась ли лампа...';
 });
 
 el('fwGithubBtn').addEventListener('click', async () => {

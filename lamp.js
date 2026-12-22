@@ -317,6 +317,21 @@ async function downloadAndUploadLatestFirmware(onStage) {
   emit('uploading');
   const result = await uploadFirmwareFile(tmpFile);
   try { fs.unlinkSync(tmpFile); } catch (e) {}
+  if (result.ok) return { ...result, version: info.version };
+  // Лампа перезагружается сразу после успешной заливки — иногда она рвёт
+  // соединение чуть раньше, чем успевает прислать ответ "ок", и заливка,
+  // которая на самом деле прошла, выглядит как ошибка сети. Прежде чем
+  // сообщать о неудаче, даём лампе несколько секунд на перезагрузку и
+  // сверяем её настоящую версию — если она уже та, что мы заливали,
+  // значит заливка удалась, просто ответ не дошёл.
+  emit('verifying');
+  await new Promise((r) => setTimeout(r, 4000));
+  try {
+    const after = await getStatus();
+    if (after && after.fw && String(after.fw) === String(info.version)) {
+      return { ok: true, version: info.version };
+    }
+  } catch (e) {}
   return { ...result, version: info.version };
 }
 
