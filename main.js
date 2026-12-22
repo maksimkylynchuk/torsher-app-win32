@@ -8,6 +8,7 @@ let tray = null;
 let pollTimer = null;
 let lastTrayBounds = null;
 let lastStatus = null; // для пункта меню "Включить/Выключить лампу" в трее
+let statusSeq = 0; // счётчик запросов статуса — чтобы устаревший (запоздавший) ответ не перезаписывал более новый
 
 const WIN_WIDTH = 380; // ровно ширина карточки из дизайна, без лишних полей
 
@@ -234,14 +235,25 @@ autoUpdater.on('update-downloaded', () => {
   if (choice === 0) autoUpdater.quitAndInstall();
 });
 
+// Единая точка опроса реального статуса лампы. Запросы к лампе не всегда
+// возвращаются в том порядке, в котором были отправлены (не самый быстрый Wi-Fi,
+// запрос мог "зависнуть" в очереди на самой лампе и т д) — из-за этого бывало,
+// что более ранний (и уже неактуальный) ответ приходил ПОСЛЕ более нового и
+// перезаписывал верное состояние неверным (лампа уже выключена, а в программе и
+// трее опять "включена"). Поэтому каждый запрос помечается номером, и
+// применяется только самый свежий ИЗ ОТПРАВЛЕННЫХ на момент его ответа — если
+// пока мы ждали ответ, успел уйти ещё один запрос, этот ответ просто отбрасывается.
+async function refreshStatus() {
+  const mySeq = ++statusSeq;
+  const status = await lamp.getStatus();
+  if (mySeq !== statusSeq) return; // пока ждали ответ, ушёл более новый запрос — этот уже не актуален
+  lastStatus = status ? { ...status, online: true } : { online: false };
+  if (win && !win.isDestroyed()) win.webContents.send('lamp:status', status);
+}
+
 function startPolling() {
-  const tick = async () => {
-    const status = await lamp.getStatus();
-    lastStatus = status ? { ...status, online: true } : { online: false };
-    if (win && !win.isDestroyed()) win.webContents.send('lamp:status', status);
-  };
-  tick();
-  pollTimer = setInterval(tick, 4000);
+  refreshStatus();
+  pollTimer = setInterval(refreshStatus, 4000);
 }
 
 app.whenReady().then(() => {
@@ -268,7 +280,11 @@ app.whenReady().then(() => {
 app.on('window-all-closed', (e) => e.preventDefault()); // живём в трее
 
 ipcMain.handle('lamp:getStatus', () => lamp.getStatus());
-ipcMain.handle('lamp:setState', (e, partial) => lamp.setState(partial));
+ipcMain.handle('lamp:setState', async (e, partial) => {
+  const ok = await lamp.setState(partial);
+  refreshStatus(); // не ждём следующего опроса раз в 4с — сверяем реальный статус сразу
+  return ok;
+});
 ipcMain.handle('lamp:updateFirmwareFromGithub', async () => {
   const sendStage = (s) => { if (win && !win.isDestroyed()) win.webContents.send('lamp:otaStage', s); };
   sendStage('downloading');
@@ -313,9 +329,11 @@ ipcMain.handle('traymenu:action', (e, name) => {
     toggleWindow();
   } else if (name === 'toggle') {
     const next = !(lastStatus && lastStatus.on);
-    // Как и раньше: обновляем для меню сразу, не дожидаясь опроса раз в 4с.
+    // Обновляем для меню сразу (оптимистично), но затем ещё и сверяем с
+    // реальным статусом лампы, не дожидаясь обычного опроса раз в 4с — иначе
+    // при быстром клацании оптимистичное значение могло остаться неверным.
     lastStatus = { ...(lastStatus || {}), online: true, on: next };
-    lamp.setState({ on: next }).catch(() => {});
+    lamp.setState({ on: next }).catch(() => {}).finally(() => refreshStatus());
   } else if (name === 'checkUpdate') {
     checkForAppUpdate(true);
   } else if (name === 'quit') {

@@ -9,7 +9,7 @@ const KELVIN_LABELS = ['2700K', '3500K', '4500K', '6500K'];
 const MAGNET_PCT = 6; // ширина "магнитной" зоны вокруг точки, в % шкалы
 
 let state = { online: false, on: false, bright: 75, kelvin: 4500, fw: null };
-let pendingSet = null, pendingTimer = null;
+let pendingSet = null, pendingTimer = null, sendingSet = false;
 
 const el = (id) => document.getElementById(id);
 
@@ -120,16 +120,34 @@ function render() {
   renderKelvinScale();
 }
 
-// Шлём на лампу не чаще раза в 150 мс, чтобы не заспамить при перетаскивании ползунка
+// Шлём на лампу не чаще раза в 150 мс, чтобы не заспамить при перетаскивании ползунка.
+// Важно: запросы к лампе идут строго по одному (не параллельно) — если
+// клацать быстро, второй запрос мог уйти раньше, чем придёт ответ на первый,
+// и из-за нестабильного Wi-Fi ответы иногда приходили не в том порядке, что
+// отправлялись. Из-за этого на лампе в итоге применялось не то значение,
+// которое было последним по факту нажато, а кнопка/статус потом "залипали"
+// неверными до следующего опроса. Поэтому пока один запрос ещё выполняется,
+// следующий не отправляется, а просто копится в pendingSet и уходит сразу
+// после того, как предыдущий завершится.
 function queueSet(partial) {
   pendingSet = Object.assign(pendingSet || {}, partial);
-  if (pendingTimer) return;
-  pendingTimer = setTimeout(async () => {
-    const toSend = pendingSet;
-    pendingSet = null;
-    pendingTimer = null;
+  if (pendingTimer || sendingSet) return;
+  pendingTimer = setTimeout(flushPendingSet, 150);
+}
+
+async function flushPendingSet() {
+  pendingTimer = null;
+  if (!pendingSet) return;
+  const toSend = pendingSet;
+  pendingSet = null;
+  sendingSet = true;
+  try {
     await window.lampApi.setState(toSend);
-  }, 150);
+  } finally {
+    sendingSet = false;
+    // Пока отправляли, успели накопиться новые клики — шлём их следующим шагом.
+    if (pendingSet && !pendingTimer) pendingTimer = setTimeout(flushPendingSet, 0);
+  }
 }
 
 el('powerBtn').addEventListener('click', () => {
