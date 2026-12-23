@@ -25,6 +25,9 @@
    - Если после ввода пароля Wi-Fi лампа 45 сек не может подключиться
      (например, пароль неверный) — сама возвращается в режим настройки
      и снова поднимает сеть "Torsher-Setup", чтобы ввести пароль заново
+   - В веб-странице управления (torsher.local) есть кнопка "Сменить
+     Wi-Fi сеть" — можно переключить лампу на другую сеть прямо из
+     браузера, без программы для Windows
 
   ОБНОВЛЕНИЕ ИЗ ИНТЕРНЕТА (без компьютера рядом с лампой):
    1. На компьютере меняешь FW_VERSION (например "1.1" -> "1.2"),
@@ -73,7 +76,7 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.12.0";
+const char *FW_VERSION = "1.13.0";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
 const int   API_PORT   = 8080;          // сюда стучится программа на компьютере
 // Отдельный предельно быстрый способ выключить лампу — один UDP-пакет без
@@ -652,6 +655,13 @@ p.note{font-size:12px;color:var(--muted);line-height:1.5;margin:0}
   </div>
 
   <div class="card">
+    <h2>Wi-Fi сеть</h2>
+    <p class="note" style="margin-bottom:10px">Если торшер нужно переключить на другую домашнюю сеть (или программы для Windows сейчас нет под рукой) — можно сделать это прямо отсюда, без программы.</p>
+    <button class="btn" id="wifiForgetBtn" style="margin-top:0">Сменить Wi-Fi сеть</button>
+    <div class="status-line" id="wifiForgetStatus"></div>
+  </div>
+
+  <div class="card">
     <h2>Добавить в Apple «Дом»</h2>
     <img class="qr" id="hkQr" alt="QR-код HomeKit">
     <div class="code" id="hkCode">—</div>
@@ -735,6 +745,20 @@ document.getElementById('fwBtn').addEventListener('click', function(){
     .catch(function(){
       statusEl.textContent = 'Соединение прервано — похоже, лампа уже перезагружается с новой прошивкой';
       btn.disabled = false;
+    });
+});
+
+document.getElementById('wifiForgetBtn').addEventListener('click', function(){
+  var statusEl = document.getElementById('wifiForgetStatus');
+  if (!confirm('Торшер перезагрузится и поднимет свою сеть «Torsher-Setup» для новой настройки Wi-Fi. Эта страница станет недоступна, пока он не подключится заново. Продолжить?')) return;
+  this.disabled = true;
+  statusEl.textContent = 'Отправляю команду...';
+  fetch(API + '/api/wifi/forget', { method:'POST' })
+    .then(function(){
+      statusEl.textContent = 'Готово — лампа перезагружается. Подключись к сети «Torsher-Setup» (пароль torsher123) и открой http://192.168.4.1, чтобы ввести новый Wi-Fi.';
+    })
+    .catch(function(){
+      statusEl.textContent = 'Готово — лампа перезагружается. Подключись к сети «Torsher-Setup» (пароль torsher123) и открой http://192.168.4.1, чтобы ввести новый Wi-Fi.';
     });
 });
 
