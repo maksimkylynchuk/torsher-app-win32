@@ -634,11 +634,20 @@ async function runSetup3() {
   showSetupView('view-setup3');
   el('hkDigits').innerHTML = '<span>—</span><span>—</span><span>—</span>';
   el('hkQr').innerHTML = '';
-  const qr = await window.lampApi.getHomeKitQr();
-  if (qr) {
-    const parts = qr.code.split('-');
-    el('hkDigits').innerHTML = parts.map((p) => `<span>${p}</span>`).join('');
-    el('hkQr').innerHTML = qr.svg;
+  // Шаг 3 открывается сразу же, как только лампа перезагрузилась в домашнюю
+  // сеть — в этот самый момент она может ещё не успеть поднять HomeKit
+  // (тот же самый QR в "Настройках", открытых позже отдельно, к тому времени
+  // уже показывается нормально — значит дело не в прошивке, а именно в этой
+  // гонке на шаге 3). Поэтому вместо одной попытки — несколько, с паузой.
+  for (let i = 0; i < 8; i++) {
+    const qr = await window.lampApi.getHomeKitQr();
+    if (qr) {
+      const parts = qr.code.split('-');
+      el('hkDigits').innerHTML = parts.map((p) => `<span>${p}</span>`).join('');
+      el('hkQr').innerHTML = qr.svg;
+      return;
+    }
+    await new Promise((r) => setTimeout(r, 1500));
   }
 }
 el('s3DoneBtn').addEventListener('click', (e) => { e.preventDefault(); showSetupView('view-main'); });
