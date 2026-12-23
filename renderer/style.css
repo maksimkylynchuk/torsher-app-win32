@@ -184,8 +184,13 @@ input[type=range]:disabled::-moz-range-thumb { background: var(--muted); }
    позже и в стопке отрисовки). Поднимаем сам ползунок выше: он должен
    быть виден поверх точек, а не под ними. */
 .kelvin-wrap input[type=range] { position: relative; z-index: 2; }
-#kelvinDots { position: relative; z-index: 1; }
-.kelvin-dot { position: absolute; top: 13px; width: 6px; height: 6px; border-radius: 3px; transform: translateX(-50%); pointer-events: none; }
+/* ВАЖНО: position тут не на #kelvinDots (это ломает позиционирование точек —
+   #kelvinDots сам по себе пустой блок без размеров сразу ПОСЛЕ инпута в
+   потоке, и если сделать его позиционированным, точки начинают отсчитываться
+   от НЕГО, а не от всей .kelvin-wrap, и визуально "проваливаются" вниз под
+   трек). z-index ставим прямо на сами точки — .kelvin-dot уже absolute и
+   не создаёт этой проблемы, им просто нужен более высокий слой, чем у трека. */
+.kelvin-dot { position: absolute; top: 13px; width: 6px; height: 6px; border-radius: 3px; transform: translateX(-50%); pointer-events: none; z-index: 1; }
 .kelvin-labels { position: relative; height: 24px; }
 /* Чёрточка и подпись больше не сидят в общей группе с кастомным отступом —
    чёрточка позиционируется той же формулой координаты, что и кружок на
