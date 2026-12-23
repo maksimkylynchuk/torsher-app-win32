@@ -44,6 +44,7 @@ function createWindow() {
     show: false,
     frame: false,
     resizable: false,
+    movable: false, // всплывающее окно у трея не должно двигаться мышкой
     skipTaskbar: true,
     backgroundColor: '#0B0B0C',
     webPreferences: {

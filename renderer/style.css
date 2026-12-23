@@ -29,7 +29,9 @@ html, body {
 }
 
 #drag {
-  -webkit-app-region: drag;
+  /* Раньше тут была -webkit-app-region: drag — всплывающее окно трея можно
+     было случайно утащить мышкой с его места у трея. Окно позиционируется
+     само (у трея/в правом нижнем углу) и двигаться руками не должно. */
   height: 18px;
   flex-shrink: 0;
 }
@@ -64,7 +66,7 @@ a, button { font-family: inherit; }
   gap: 14px;
 }
 
-.hdr { display: flex; align-items: center; gap: 12px; -webkit-app-region: drag; }
+.hdr { display: flex; align-items: center; gap: 12px; }
 /* Явно гарантируем, что перетаскиваемая зона окна (drag) — это ТОЛЬКО
    #drag и сам .hdr, а не что-то ещё. У безрамочных окон в Electron на
    Windows есть известный баг: после программного resize окна (а мы его
