@@ -50,9 +50,15 @@ function parseField(block, labelsEnRu) {
     const idx = line.indexOf(':');
     if (idx < 0) continue;
     const label = line.slice(0, idx).trim().toLowerCase();
-    if (labelsEnRu.some((l) => label.startsWith(l))) {
-      return line.slice(idx + 1).trim();
-    }
+    // Расчёт был на то, что "SSID" как техническое слово не переводится — но
+    // на части русских сборок Windows подпись на самом деле "Имя сети (SSID)",
+    // и такая строка НЕ начинается с "ssid", так что искали и не находили
+    // (отсюда, похоже, мастер не замечал уже состоявшееся подключение к
+    // Torsher-Setup). Теперь считаем совпадением и метку, которая просто
+    // заканчивается на "(ssid)" — а не только начинается с "ssid" — при этом
+    // "bssid" по-прежнему не подходит ни под один из двух вариантов.
+    const hit = labelsEnRu.some((l) => label.startsWith(l) || label.endsWith(`(${l})`));
+    if (hit) return line.slice(idx + 1).trim();
   }
   return null;
 }
