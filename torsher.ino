@@ -140,7 +140,7 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.21.2";
+const char *FW_VERSION = "1.21.3";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
 const int   API_PORT   = 8080;          // сюда стучится программа на компьютере
 // Отдельный предельно быстрый способ выключить лампу — один UDP-пакет без
@@ -670,7 +670,7 @@ const char *WEBUI_HTML_TEMPLATE = R"HTMLPAGE(<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Торшер</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230B0B0C'/%3E%3Cg transform='translate(0,1.5)' fill='none' stroke='%23F5D547' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 3h8l3 7H5z'/%3E%3Cpath d='M12 10v9'/%3E%3Cpath d='M8 21h8'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'%3E%3Crect width='96' height='96' rx='22' fill='%230B0B0C'/%3E%3Cg fill='none' stroke='%23F5D547' stroke-width='8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M48 36V90'/%3E%3Cpath d='M48 35.5L43.2049 32.9883C33.6384 27.9773 37.2005 13.5 48 13.5'/%3E%3Cpath d='M36 90H60'/%3E%3Crect x='48' y='7' width='41' height='12' rx='6'/%3E%3C/g%3E%3C/svg%3E">
 <style>
 :root{--bg:#0B0B0C;--card:#161618;--tile:#202023;--accent:#F5D547;--text:#F4F4F5;--muted:#8D8D93;--online:#4ADE80;--offline:#5A5A60}
 *{box-sizing:border-box}
@@ -728,7 +728,7 @@ p.note{font-size:12px;color:var(--muted);line-height:1.5;margin:0}
 <body>
 <div class="wrap">
   <div class="hdr">
-    <div class="icon-circle"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#F5D547" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><g transform="translate(0,1.5)"><path d="M8 3h8l3 7H5z"></path><path d="M12 10v9"></path><path d="M8 21h8"></path></g></svg></div>
+    <div class="icon-circle"><svg width="20" height="20" viewBox="0 0 96 96" fill="none" stroke="#F5D547" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"><path d="M48 36V90"></path><path d="M48 35.5L43.2049 32.9883C33.6384 27.9773 37.2005 13.5 48 13.5"></path><path d="M36 90H60"></path><rect x="48" y="7" width="41" height="12" rx="6"></rect></svg></div>
     <h1>Торшер</h1>
     <span class="dot" id="dot"></span>
   </div>
@@ -1030,10 +1030,11 @@ const IPAddress AP_IP(192, 168, 4, 1);
 // Та же иконка-лампа, что и на основной странице управления — чтобы
 // вкладка браузера выглядела одинаково и во время настройки.
 const char *FAVICON_LINK =
-  "<link rel=\"icon\" href=\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E"
-  "%3Crect width='24' height='24' rx='6' fill='%230B0B0C'/%3E"
-  "%3Cg transform='translate(0,1.5)' fill='none' stroke='%23F5D547' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E"
-  "%3Cpath d='M8 3h8l3 7H5z'/%3E%3Cpath d='M12 10v9'/%3E%3Cpath d='M8 21h8'/%3E%3C/g%3E%3C/svg%3E\">";
+  "<link rel=\"icon\" href=\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'%3E"
+  "%3Crect width='96' height='96' rx='22' fill='%230B0B0C'/%3E"
+  "%3Cg fill='none' stroke='%23F5D547' stroke-width='8' stroke-linecap='round' stroke-linejoin='round'%3E"
+  "%3Cpath d='M48 36V90'/%3E%3Cpath d='M48 35.5L43.2049 32.9883C33.6384 27.9773 37.2005 13.5 48 13.5'/%3E"
+  "%3Cpath d='M36 90H60'/%3E%3Crect x='48' y='7' width='41' height='12' rx='6'/%3E%3C/g%3E%3C/svg%3E\">";
 
 const char *AP_PAGE_CSS =
   "body{margin:0;background:#0B0B0C;color:#F4F4F5;font-family:'Segoe UI',Inter,sans-serif}"
@@ -1047,7 +1048,11 @@ const char *AP_PAGE_CSS =
   "input{width:100%;box-sizing:border-box;height:48px;padding:0 14px;margin-bottom:12px;"
   "border-radius:14px;border:none;background:#202023;color:#F4F4F5;font-size:14px}"
   "button{width:100%;height:52px;border:none;border-radius:16px;background:#F5D547;"
-  "color:#0B0B0C;font-size:15px;font-weight:700}";
+  "color:#0B0B0C;font-size:15px;font-weight:700}"
+  ".pwd-wrap{position:relative}"
+  ".pwd-wrap input{padding-right:46px}"
+  ".eye-btn{position:absolute;right:4px;top:4px;width:40px;height:40px;border:none;"
+  "background:none;color:#8D8D93;display:flex;align-items:center;justify-content:center;padding:0}";
 
 void apHome() {
   int n = WiFi.scanNetworks();
@@ -1073,8 +1078,19 @@ void apPick() {
     "<h1>" + ssid + "</h1><p>Введи пароль от этой сети.</p>"
     "<form action=\"/save\" method=\"POST\">"
     "<input type=\"hidden\" name=\"ssid\" value=\"" + ssid + "\">"
-    "<input type=\"password\" name=\"pwd\" placeholder=\"Пароль Wi-Fi\" autofocus>"
-    "<button type=\"submit\">Подключить</button></form></div></body></html>";
+    "<div class=\"pwd-wrap\">"
+    "<input type=\"password\" id=\"pwdInput\" name=\"pwd\" placeholder=\"Пароль Wi-Fi\" autofocus>"
+    "<button type=\"button\" class=\"eye-btn\" id=\"pwdEyeBtn\" aria-label=\"Показать пароль\">"
+    "<svg id=\"pwdEyeIcon\" width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z\"></path><circle cx=\"12\" cy=\"12\" r=\"3\"></circle></svg>"
+    "</button></div>"
+    "<button type=\"submit\">Подключить</button></form>"
+    "<script>document.getElementById('pwdEyeBtn').addEventListener('click',function(){"
+    "var i=document.getElementById('pwdInput'),show=i.type==='password';i.type=show?'text':'password';"
+    "document.getElementById('pwdEyeIcon').innerHTML=show"
+    "?'<path d=\"M3 3l18 18\"></path><path d=\"M10.58 10.58a2 2 0 1 0 2.84 2.84\"></path><path d=\"M9.88 4.24A10.9 10.9 0 0 1 12 4c7 0 11 8 11 8a18.3 18.3 0 0 1-3.17 4.24M6.6 6.6C3.9 8.3 2 11 2 11s4 8 11 8a10.6 10.6 0 0 0 4.17-.84\"></path>'"
+    ":'<path d=\"M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z\"></path><circle cx=\"12\" cy=\"12\" r=\"3\"></circle>';"
+    "});</script>"
+    "</div></body></html>";
   apPage.send(200, "text/html", html);
 }
 
