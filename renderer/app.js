@@ -437,9 +437,12 @@ function showHelp(key) {
   const info = HELP_CONTENT[key];
   el('helpTitle').textContent = info.title;
   el('helpSteps').innerHTML = info.steps.map((s) => `<li>${s}</li>`).join('');
-  el('view-device').classList.add('hidden');
-  el('view-help').classList.remove('hidden');
-  requestAnimationFrame(reportSize);
+  // Раньше тут прятался только view-device — но showHelp() вызывается и прямо
+  // из мастера настройки (когда нет Wi-Fi адаптера), с экрана view-setup1, и
+  // этот экран так и оставался видимым под подсказкой: два заголовка со
+  // своими стрелками "назад" одновременно. showSetupView() прячет вообще все
+  // экраны мастера разом, какой бы из них ни был открыт до этого.
+  showSetupView('view-help');
 }
 el('helpBackBtn').addEventListener('click', () => {
   el('view-help').classList.add('hidden');
