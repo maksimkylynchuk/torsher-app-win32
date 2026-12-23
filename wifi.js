@@ -73,10 +73,9 @@ async function getCurrentSsid() {
   return ssid || null;
 }
 
-// mode=bssid даёт более подробный and надёжный разбор (один блок на SSID, с
-// процентом сигнала) — обычный "show networks" без параметра иногда не
-// обновляет список, если точка доступа появилась только что.
-async function scanNetworks() {
+function sleep(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
+
+async function scanNetworksOnce() {
   await run(['wlan', 'show', 'networks', 'mode=bssid']); // форсируем пересканирование
   const r = await run(['wlan', 'show', 'networks', 'mode=bssid'], 15000);
   if (!r.ok) return [];
@@ -87,13 +86,32 @@ async function scanNetworks() {
     const m = block.match(/SSID\s+\d+\s*:\s*(.*)/i);
     if (!m) continue;
     const ssid = m[1].trim();
-    if (!ssid || seen.has(ssid)) continue;
+    // Сеть "Torsher-Setup" — это сама лампа в режиме настройки, а не домашняя
+    // сеть, выбирать её как "домашнюю" бессмысленно — не показываем в списке.
+    if (!ssid || ssid === SETUP_AP_SSID || seen.has(ssid)) continue;
     seen.add(ssid);
     const sigMatch = block.match(/Signal\s*:\s*(\d+)%/i);
     const signal = sigMatch ? parseInt(sigMatch[1], 10) : null;
     nets.push({ ssid, signal });
   }
   return nets.sort((a, b) => (b.signal || 0) - (a.signal || 0));
+}
+
+// mode=bssid даёт более подробный and надёжный разбор (один блок на SSID, с
+// процентом сигнала) — обычный "show networks" без параметра иногда не
+// обновляет список, если точка доступа появилась только что. Сразу после
+// подключения к "Torsher-Setup" Windows иногда отдаёт пустой/ещё не
+// обновлённый список на первый запрос — поэтому если первая попытка ничего
+// не нашла, пробуем ещё пару раз с небольшой паузой, прежде чем показать
+// пользователю пустой экран (раньше единственным способом обновить список
+// была ручная кнопка "Обновить").
+async function scanNetworks() {
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const nets = await scanNetworksOnce();
+    if (nets.length > 0 || attempt === 2) return nets;
+    await sleep(1500);
+  }
+  return [];
 }
 
 function escapeXml(s) {
