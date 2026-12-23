@@ -41,7 +41,12 @@ function renderKelvinScale() {
   // деле магнитится. Та же самая формула центра используется и для кружка
   // на шкале, и для чёрточки под ним — чтобы они всегда были строго друг
   // под другом, включая крайние точки 2700K и 6500K.
-  const centers = KELVIN_PRESETS.map((k) => `calc(15px + (100% - 30px) * ${kelvinToPct(k) / 100})`);
+  // Реальный размер кружка-ползунка — 18px (см. input[type=range]::...-thumb
+  // в style.css), то есть половина — 9px, а не 15. Со старым числом 15px
+  // точки на шкале были смещены относительно того места, где ползунок
+  // реально магнитится — особенно заметно у краёв (2700K/6500K), где ошибка
+  // в 6px не компенсируется, в отличие от середины шкалы.
+  const centers = KELVIN_PRESETS.map((k) => `calc(9px + (100% - 18px) * ${kelvinToPct(k) / 100})`);
 
   for (let i = 0; i < 4; i++) {
     const dot = document.createElement('span');
@@ -269,18 +274,18 @@ window.lampApi.onAppUpdateStage((s = {}) => {
   } else if (s.stage === 'not-packaged') {
     appUpdateBusy = false;
     clearBtnProgress(btn);
-    btn.textContent = 'Обновление ПО';
+    btn.textContent = 'Проверить обновление';
     status.textContent = 'Доступно только в установленной версии';
   } else if (s.stage === 'not-available') {
     appUpdateBusy = false;
     clearBtnProgress(btn);
-    btn.textContent = 'Обновление ПО';
+    btn.textContent = 'Проверить обновление';
     status.textContent = 'У вас уже последняя версия';
     setTimeout(() => { if (!appUpdateBusy && !appUpdateReadyToInstall) status.textContent = ''; }, 4000);
   } else if (s.stage === 'error') {
     appUpdateBusy = false;
     clearBtnProgress(btn);
-    btn.textContent = 'Обновление ПО';
+    btn.textContent = 'Проверить обновление';
     status.textContent = 'Не получилось: ' + (s.error || 'неизвестная ошибка');
   } else if (s.stage === 'downloading') {
     appUpdateBusy = true;
@@ -354,16 +359,24 @@ el('fwGithubBtn').addEventListener('click', async () => {
   }
 });
 
+// fwUploadBtn обычно — просто квадратная иконка (см. .btn-sq в style.css), а
+// не текстовая кнопка. Пока идёт выбор файла/заливка, ей нужно показать текст
+// с процентом — сохраняем исходную разметку иконки здесь один раз, чтобы
+// вернуть её на место после, не руками собирая SVG заново.
+const fwUploadIconHtml = el('fwUploadBtn').innerHTML;
+
 el('fwUploadBtn').addEventListener('click', async () => {
   if (fwBusy) return;
   fwBusy = true;
   fwActiveBtn = el('fwUploadBtn');
+  fwActiveBtn.classList.add('busy');
   setFwStatus('');
-  fwActiveBtn.textContent = 'Открываю выбор файла...';
+  fwActiveBtn.textContent = 'Открываю...';
   const r = await window.lampApi.uploadFirmware();
   fwBusy = false;
   clearBtnProgress(fwActiveBtn);
-  fwActiveBtn.textContent = 'Выбрать файл';
+  fwActiveBtn.classList.remove('busy');
+  fwActiveBtn.innerHTML = fwUploadIconHtml;
   fwActiveBtn = null;
   if (r.canceled) return;
   if (r.ok) {

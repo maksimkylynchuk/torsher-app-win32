@@ -13,7 +13,16 @@
   --offline: #5A5A60;
 }
 
-* { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+  /* Это всплывающее окошко у трея, а не страница — выделение текста мышкой
+     (как в браузере) тут только мешает и выглядит случайно/криво. */
+  -webkit-user-select: none;
+  user-select: none;
+}
+/* В полях реально можно печатать (пароль Wi-Fi и т.п.) — там выделение
+   текста наоборот нужно, иначе неудобно редактировать/копировать введённое. */
+input, textarea { -webkit-user-select: text; user-select: text; }
 
 html, body {
   margin: 0;
@@ -145,8 +154,10 @@ input[type=range]::-webkit-slider-thumb {
 input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; border: none; background: var(--text); }
 input[type=range]:disabled { cursor: not-allowed; }
 
-input.warm::-webkit-slider-runnable-track { background: linear-gradient(to right, #FF9F43, #FFD9A0 40%, #E6EEFF 70%, #8DB8FF); }
-input.warm::-moz-range-track { background: linear-gradient(to right, #FF9F43, #FFD9A0 40%, #E6EEFF 70%, #8DB8FF); }
+/* Было жёлто-оранжевое в синее — а шкала 2700..6500K вся тёплая, от
+   янтарного до чисто белого света, без всякого синего. */
+input.warm::-webkit-slider-runnable-track { background: linear-gradient(to right, #FFB648, #FFDDA6 55%, #FFFFFF); }
+input.warm::-moz-range-track { background: linear-gradient(to right, #FFB648, #FFDDA6 55%, #FFFFFF); }
 input.warm::-moz-range-progress { background: transparent; }
 
 .kelvin-wrap { position: relative; height: 32px; }
@@ -195,9 +206,28 @@ input.warm::-moz-range-progress { background: transparent; }
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: 10px 14px; border-radius: 14px; background: var(--tile);
 }
-.wifi-info { display: flex; flex-direction: column; gap: 2px; }
+.wifi-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .wifi-ssid { font-size: 14px; font-weight: 600; }
 .wifi-ip { font-size: 12px; color: var(--muted); }
+
+/* Компактная кнопка-"таблетка" внутри строки вида .wifi-row (блоки
+   "Обновление"/Wi-Fi) — сама строка того же цвета (--tile), поэтому кнопка
+   красится в --card, чтобы не сливаться с фоном строки. */
+.btn-wide.pill { background: var(--card); color: var(--text); flex-shrink: 0; width: auto; }
+.btn-wide.pill:hover { background: #1c1c1f; }
+.btn-wide.pill.progress { background: linear-gradient(to right, var(--accent) var(--p, 0%), var(--card) var(--p, 0%)); }
+
+/* Маленькая квадратная кнопка — ручная заливка файла прошивки. Во время
+   самой заливки/проверки ей нужно показать текст с процентом — тогда она
+   временно растягивается (.busy), а в обычном состоянии это просто иконка. */
+.btn-sq {
+  width: 40px; height: 40px; border-radius: 12px; background: var(--card); color: var(--text);
+  display: flex; align-items: center; justify-content: center; border: none; cursor: pointer;
+  flex-shrink: 0; padding: 0;
+}
+.btn-sq:hover { background: #1c1c1f; }
+.btn-sq.busy { width: auto; padding: 0 12px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.btn-sq.busy.progress { background: linear-gradient(to right, var(--accent) var(--p, 0%), var(--card) var(--p, 0%)); color: var(--bg); }
 
 .toggle-row {
   min-height: 56px; box-sizing: border-box; padding: 10px 14px; border-radius: 14px;
