@@ -179,6 +179,12 @@ input[type=range]:disabled::-webkit-slider-thumb { background: var(--muted); }
 input[type=range]:disabled::-moz-range-thumb { background: var(--muted); }
 
 .kelvin-wrap { position: relative; height: 32px; }
+/* #kelvinDots идёт в разметке ПОСЛЕ #tp — без явного z-index маленькие
+   точки-ориентиры рисовались бы поверх кружка-ползунка (позже в DOM —
+   позже и в стопке отрисовки). Поднимаем сам ползунок выше: он должен
+   быть виден поверх точек, а не под ними. */
+.kelvin-wrap input[type=range] { position: relative; z-index: 2; }
+#kelvinDots { position: relative; z-index: 1; }
 .kelvin-dot { position: absolute; top: 13px; width: 6px; height: 6px; border-radius: 3px; transform: translateX(-50%); pointer-events: none; }
 .kelvin-labels { position: relative; height: 24px; }
 /* Чёрточка и подпись больше не сидят в общей группе с кастомным отступом —
