@@ -22,6 +22,9 @@
      (вкл/выкл, яркость, теплота, заливка прошивки файлом, QR/код для
      Apple «Дома») — работает без программы для Windows, с телефона
      или любого компьютера, пока лампа на домашней сети
+   - Если после ввода пароля Wi-Fi лампа 45 сек не может подключиться
+     (например, пароль неверный) — сама возвращается в режим настройки
+     и снова поднимает сеть "Torsher-Setup", чтобы ввести пароль заново
 
   ОБНОВЛЕНИЕ ИЗ ИНТЕРНЕТА (без компьютера рядом с лампой):
    1. На компьютере меняешь FW_VERSION (например "1.1" -> "1.2"),
@@ -70,7 +73,7 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.11.1";
+const char *FW_VERSION = "1.12.0";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
 const int   API_PORT   = 8080;          // сюда стучится программа на компьютере
 // Отдельный предельно быстрый способ выключить лампу — один UDP-пакет без
@@ -982,11 +985,36 @@ void setup() {
 // плохого, если имя и так уже наше).
 unsigned long lastMdnsRefresh = 0;
 
+// Если после перезагрузки лампа так и не смогла подключиться к сохранённой
+// сети (например, в captive-портале ввели неверный пароль) — Wi-Fi-модуль
+// молча остаётся в состоянии "не подключено" без каких-либо признаков этого:
+// лампа не на домашней сети, но и свою "Torsher-Setup" тоже не поднимает,
+// то есть пропадает из вида полностью. Раньше это было видно только по
+// отсутствию лампы и в роутере, и в списке Wi-Fi-сетей. Чтобы не зависать
+// так молча, сами следим за временем без соединения и через WIFI_RETRY_MS
+// принудительно возвращаемся в режим настройки (то же самое, что долгое
+// удержание кнопки 2) — лампа снова поднимет "Torsher-Setup", и пароль
+// можно будет ввести заново.
+const unsigned long WIFI_RETRY_MS = 45000;
+unsigned long wifiDisconnectedSince = 0;
+
 void loop() {
   homeSpan.poll();
   httpApi.handleClient();
   webUi.handleClient();
   pollOffUdp();
+
+  if (WiFi.status() != WL_CONNECTED) {
+    if (!wifiDisconnectedSince) {
+      wifiDisconnectedSince = millis();
+    } else if (millis() - wifiDisconnectedSince > WIFI_RETRY_MS) {
+      Serial.println("[WIFI] долго нет соединения (похоже, неверный пароль) — снова поднимаю Torsher-Setup");
+      wifiDisconnectedSince = 0;
+      homeSpan.processSerialCommand("A");   // блокирует loop() внутри customSetupAP() до перезагрузки
+    }
+  } else {
+    wifiDisconnectedSince = 0;
+  }
 
   if (millis() - lastMdnsRefresh > 15000) {
     lastMdnsRefresh = millis();
