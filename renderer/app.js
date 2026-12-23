@@ -172,6 +172,12 @@ el('powerBtn').addEventListener('click', () => {
 el('br').addEventListener('input', (e) => {
   state.bright = +e.target.value;
   render();
+  // render() намеренно не трогает --p, пока ползунок в фокусе (см. комментарий
+  // там) — это защита от того, что опрос статуса собьёт полоску во время
+  // перетаскивания. Но из-за этого полоска переставала двигаться и во время
+  // самого перетаскивания тоже — обновляем её здесь напрямую, по живому
+  // движению мышки, а не через render().
+  e.target.style.setProperty('--p', state.bright + '%');
   queueSet({ bright: state.bright });
 });
 
