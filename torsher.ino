@@ -140,7 +140,7 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.21.1";
+const char *FW_VERSION = "1.21.2";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
 const int   API_PORT   = 8080;          // сюда стучится программа на компьютере
 // Отдельный предельно быстрый способ выключить лампу — один UDP-пакет без
@@ -670,6 +670,7 @@ const char *WEBUI_HTML_TEMPLATE = R"HTMLPAGE(<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Торшер</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230B0B0C'/%3E%3Cg transform='translate(0,1.5)' fill='none' stroke='%23F5D547' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 3h8l3 7H5z'/%3E%3Cpath d='M12 10v9'/%3E%3Cpath d='M8 21h8'/%3E%3C/g%3E%3C/svg%3E">
 <style>
 :root{--bg:#0B0B0C;--card:#161618;--tile:#202023;--accent:#F5D547;--text:#F4F4F5;--muted:#8D8D93;--online:#4ADE80;--offline:#5A5A60}
 *{box-sizing:border-box}
@@ -698,12 +699,30 @@ h2{font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;le
 .btn:disabled{opacity:.5;cursor:default}
 input[type=file]{width:100%;color:var(--muted);font-size:13px}
 .status-line{font-size:12px;color:var(--muted);margin-top:8px;min-height:16px}
-.log-grid{display:none;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;max-height:260px;overflow:auto;margin-top:10px}
+/* Телефон / узкий экран — просто лента карточек вниз (1 колонка).
+   Экран шире — настоящие плитки слева направо, и перенос на следующую
+   строку, когда место кончилось; чем шире окно, тем больше колонок
+   помещается само по себе (auto-fill сам считает, сколько влезет). */
+.log-grid{display:none;grid-template-columns:1fr;gap:8px;max-height:260px;overflow:auto;margin-top:10px}
 .log-tile{background:var(--tile);border-radius:10px;padding:8px 10px;font-size:12px;line-height:1.4;word-break:break-word}
 .log-tile .t{display:block;color:var(--muted);font-size:11px;margin-bottom:3px}
+@media (min-width:520px){
+  .log-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+}
+@media (min-width:860px){
+  /* На большом экране ПК открываем не только журнал плитками, но и всю
+     страницу чуть шире — иначе плитки всё равно жмутся в узкую телефонную
+     колонку по центру экрана. */
+  .wrap{max-width:820px}
+  .log-grid{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
+}
 .code{font-family:'SF Mono',Consolas,monospace;font-size:22px;font-weight:700;letter-spacing:.06em;text-align:center;margin:4px 0 12px;color:var(--accent)}
 .qr{display:block;margin:0 auto 12px;width:160px;height:160px;border-radius:12px;background:#fff;padding:8px}
 p.note{font-size:12px;color:var(--muted);line-height:1.5;margin:0}
+.wifi-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.wifi-info{display:flex;flex-direction:column;gap:2px;min-width:0}
+.wifi-info .n{font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wifi-info .i{font-size:12px;color:var(--muted)}
 </style>
 </head>
 <body>
@@ -713,7 +732,7 @@ p.note{font-size:12px;color:var(--muted);line-height:1.5;margin:0}
     <h1>Торшер</h1>
     <span class="dot" id="dot"></span>
   </div>
-  <p class="note" id="netLine" style="margin:-6px 0 14px">—</p>
+  <p class="note" id="netLine" style="margin:-6px 0 14px;display:none"></p>
 
   <div class="card">
     <div class="row">
@@ -747,7 +766,19 @@ p.note{font-size:12px;color:var(--muted);line-height:1.5;margin:0}
 
   <div class="card">
     <h2>Wi-Fi сеть</h2>
-    <p class="note" style="margin-bottom:10px">Если торшер нужно переключить на другую домашнюю сеть (или программы для Windows сейчас нет под рукой) — можно сделать это прямо отсюда, без программы.</p>
+    <div class="wifi-row" style="margin-bottom:12px">
+      <div class="wifi-info">
+        <span class="n" id="wifiCurrentSsid">—</span>
+        <span class="i" id="wifiCurrentIp">—</span>
+      </div>
+      <svg role="img" aria-label="Сигнал" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round">
+        <path d="M2 8.5a15 15 0 0 1 20 0" stroke="var(--muted)"></path>
+        <path d="M5 12.5a10 10 0 0 1 14 0" stroke="var(--text)"></path>
+        <path d="M8.5 16a5 5 0 0 1 7 0" stroke="var(--text)"></path>
+        <circle cx="12" cy="19.5" r="1.2" fill="var(--text)" stroke="none"></circle>
+      </svg>
+    </div>
+    <p class="note" style="margin:0 0 10px">Если торшер нужно переключить на другую домашнюю сеть (или программы для Windows сейчас нет под рукой) — можно сделать это прямо отсюда, без программы.</p>
     <button class="btn" id="wifiForgetBtn" style="margin-top:0">Сменить Wi-Fi сеть</button>
     <div class="status-line" id="wifiForgetStatus"></div>
   </div>
@@ -787,13 +818,20 @@ function applyStatus(s){
     document.getElementById('kelvinVal').textContent = s.kelvin + ' K';
   }
   document.getElementById('fwVal').textContent = s.fw || '—';
-  document.getElementById('netLine').textContent = s.ssid ? ('Wi-Fi: ' + s.ssid + ' (' + s.ip + ')') : 'Wi-Fi: нет подключения к сети';
+  document.getElementById('netLine').style.display = 'none';
+  document.getElementById('wifiCurrentSsid').textContent = s.ssid || 'нет подключения';
+  document.getElementById('wifiCurrentIp').textContent = s.ssid ? s.ip : '—';
 }
 
 function refresh(){
   fetch(API + '/api/status').then(function(r){ return r.json(); }).then(function(s){
     setDot(true); applyStatus(s);
-  }).catch(function(){ setDot(false); document.getElementById('netLine').textContent = 'Нет связи со страницей лампы'; });
+  }).catch(function(){
+    setDot(false);
+    var el = document.getElementById('netLine');
+    el.textContent = 'Нет связи со страницей лампы';
+    el.style.display = 'block';
+  });
 }
 
 function sendSet(body){
@@ -989,6 +1027,14 @@ WebServer apPage(80);
 DNSServer apDns;
 const IPAddress AP_IP(192, 168, 4, 1);
 
+// Та же иконка-лампа, что и на основной странице управления — чтобы
+// вкладка браузера выглядела одинаково и во время настройки.
+const char *FAVICON_LINK =
+  "<link rel=\"icon\" href=\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E"
+  "%3Crect width='24' height='24' rx='6' fill='%230B0B0C'/%3E"
+  "%3Cg transform='translate(0,1.5)' fill='none' stroke='%23F5D547' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E"
+  "%3Cpath d='M8 3h8l3 7H5z'/%3E%3Cpath d='M12 10v9'/%3E%3Cpath d='M8 21h8'/%3E%3C/g%3E%3C/svg%3E\">";
+
 const char *AP_PAGE_CSS =
   "body{margin:0;background:#0B0B0C;color:#F4F4F5;font-family:'Segoe UI',Inter,sans-serif}"
   ".wrap{max-width:380px;margin:0 auto;padding:24px 18px}"
@@ -1013,7 +1059,7 @@ void apHome() {
   }
   String html = "<!doctype html><html lang=\"ru\"><head><meta charset=\"utf-8\">"
     "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-    "<title>Torsher</title><style>" + String(AP_PAGE_CSS) + "</style></head><body><div class=\"wrap\">"
+    "<title>Torsher</title>" + String(FAVICON_LINK) + "<style>" + String(AP_PAGE_CSS) + "</style></head><body><div class=\"wrap\">"
     "<h1>Настройка торшера</h1><p>Выбери домашнюю сеть, к которой подключить лампу.</p>" +
     list + "</div></body></html>";
   apPage.send(200, "text/html", html);
@@ -1023,7 +1069,7 @@ void apPick() {
   String ssid = apPage.arg("ssid");
   String html = "<!doctype html><html lang=\"ru\"><head><meta charset=\"utf-8\">"
     "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-    "<title>Torsher</title><style>" + String(AP_PAGE_CSS) + "</style></head><body><div class=\"wrap\">"
+    "<title>Torsher</title>" + String(FAVICON_LINK) + "<style>" + String(AP_PAGE_CSS) + "</style></head><body><div class=\"wrap\">"
     "<h1>" + ssid + "</h1><p>Введи пароль от этой сети.</p>"
     "<form action=\"/save\" method=\"POST\">"
     "<input type=\"hidden\" name=\"ssid\" value=\"" + ssid + "\">"
@@ -1037,7 +1083,7 @@ void apSave() {
   String pwd = apPage.arg("pwd");
   String html = "<!doctype html><html lang=\"ru\"><head><meta charset=\"utf-8\">"
     "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-    "<title>Torsher</title><style>" + String(AP_PAGE_CSS) + "</style></head><body><div class=\"wrap\">"
+    "<title>Torsher</title>" + String(FAVICON_LINK) + "<style>" + String(AP_PAGE_CSS) + "</style></head><body><div class=\"wrap\">"
     "<h1>Готово</h1><p>Торшер перезагружается и подключается к «" + ssid + "».</p>"
     "</div></body></html>";
   apPage.send(200, "text/html", html);
