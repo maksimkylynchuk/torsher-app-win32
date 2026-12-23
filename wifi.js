@@ -32,15 +32,31 @@ function run(args, timeoutMs = 10000) {
 // ЛИБО на характерные позиции/знаки (двоеточие, проценты), работающие в обеих
 // локализациях.
 
+function looksLikeNoAdapter(stdout) {
+  const low = stdout.toLowerCase();
+  return low.includes('no wireless interface') || low.includes('нет беспроводных интерфейсов');
+}
+
 async function hasAdapter() {
-  const r = await run(['wlan', 'show', 'interfaces']);
   // Без адаптера netsh явно говорит, что беспроводных интерфейсов нет —
   // текст отличается по языку системы, поэтому проверяем код возврата тоже:
   // с адаптером команда всегда завершается успешно (code 0), даже если он
   // выключен или не подключён; без адаптера — отдельная ошибка.
-  if (!r.ok) return false;
-  const low = r.stdout.toLowerCase();
-  if (low.includes('no wireless interface') || low.includes('нет беспроводных интерфейсов')) return false;
+  //
+  // НО: пока мастер настройки параллельно дёргает другие команды netsh
+  // (delete/add profile, connect), служба WLAN на миг может быть занята, и
+  // ЭТОТ конкретный запрос может не выполниться без всякого отношения к
+  // тому, есть ли вообще адаптер — а это ошибочно показывало "не найден
+  // Wi-Fi адаптер" прямо посреди успешно идущего подключения. Поэтому сбой
+  // самой команды (в отличие от явного текста "нет интерфейсов") — повод
+  // попробовать ещё раз, а не сразу решить, что адаптера нет.
+  let r = await run(['wlan', 'show', 'interfaces']);
+  if (!r.ok) {
+    await sleep(800);
+    r = await run(['wlan', 'show', 'interfaces']);
+  }
+  if (!r.ok) return true; // не смогли точно проверить — не блокируем мастер ложным "нет адаптера"
+  if (looksLikeNoAdapter(r.stdout)) return false;
   return r.stdout.trim().length > 0;
 }
 
