@@ -122,9 +122,17 @@ function escapeXml(s) {
 function profileXml(ssid, password) {
   const name = escapeXml(ssid);
   const open = !password;
-  const authEl = open
-    ? '<authentication>open</authentication><encryption>none</encryption>'
-    : '<authentication>WPA2PSK</authentication><encryption>AES</encryption>';
+  // Важно: Windows требует, чтобы <authentication>/<encryption> лежали ВНУТРИ
+  // <authEncryption>, а не прямо в <security> — без этой обёртки netsh
+  // принимает XML как синтаксически валидный (сам файл записывается без
+  // ошибок), но на "add profile" отдаёт 0x8031xxxx "недопустимый профиль для
+  // данной схемы конфигурации подключения", потому что он не соответствует
+  // официальной схеме WLAN-профиля. Это и было настоящей причиной, почему
+  // "Сменить сеть" зависал на "Ищем лампу рядом" — тут навсегда проваливался
+  // самый первый шаг (подключение компьютера к точке лампы Torsher-Setup).
+  const authEncryption = open
+    ? '<authentication>open</authentication><encryption>none</encryption><useOneX>false</useOneX>'
+    : '<authentication>WPA2PSK</authentication><encryption>AES</encryption><useOneX>false</useOneX>';
   const sharedKey = open ? '' : `
       <sharedKey>
         <keyType>passPhrase</keyType>
@@ -143,7 +151,9 @@ function profileXml(ssid, password) {
   <connectionMode>manual</connectionMode>
   <MSM>
     <security>
-      ${authEl}${sharedKey}
+      <authEncryption>
+        ${authEncryption}
+      </authEncryption>${sharedKey}
     </security>
   </MSM>
 </WLANProfile>`;
