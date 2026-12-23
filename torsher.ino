@@ -28,6 +28,9 @@
    - В веб-странице управления (torsher.local) есть кнопка "Сменить
      Wi-Fi сеть" — можно переключить лампу на другую сеть прямо из
      браузера, без программы для Windows
+   - На Windows также работает http://torsher/ (без ".local") через
+     NetBIOS — встроенный в Windows способ, надёжнее мало предсказуемого
+     mDNS/.local и не требует установки Bonjour
 
   ОБНОВЛЕНИЕ ИЗ ИНТЕРНЕТА (без компьютера рядом с лампой):
    1. На компьютере меняешь FW_VERSION (например "1.1" -> "1.2"),
@@ -76,7 +79,7 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.13.0";
+const char *FW_VERSION = "1.14.0";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
 const int   API_PORT   = 8080;          // сюда стучится программа на компьютере
 // Отдельный предельно быстрый способ выключить лампу — один UDP-пакет без
@@ -801,6 +804,60 @@ void webUiHome() {
 }
 
 // ------------------------------------------------------------------
+// NetBIOS Name Service (порт 137) — чтобы на Windows открывался
+// http://torsher/ (БЕЗ ".local"!) штатным, всегда работающим механизмом
+// самого Windows, без Bonjour и без программы. В отличие от mDNS/.local,
+// который Windows поддерживает лишь частично (см. комментарий у MDNS.begin
+// ниже) — NetBIOS есть в Windows "из коробки" ещё с 90-х и работает
+// надёжно всегда, пока комп и лампа в одной локальной сети (не через VPN).
+WiFiUDP nbnsUdp;
+const char *NBNS_NAME = "TORSHER"; // Windows: http://torsher/
+
+void nbnsHandle() {
+  int len = nbnsUdp.parsePacket();
+  if (len <= 0) return;
+  if (len < 50 || len > 256) { nbnsUdp.flush(); return; }  // не похоже на NBNS-запрос — игнор
+  uint8_t buf[256];
+  int got = nbnsUdp.read(buf, len);
+  if (got < 50) return;
+
+  // Вопрос начинается с байта 12: 1 байт длины имени (всегда 0x20 = 32 для
+  // стандартной NetBIOS-кодировки), затем 32 закодированных байта.
+  if (buf[12] != 0x20) return;
+
+  // Декодируем имя: каждая пара символов A-P кодирует один исходный байт
+  // (старший и младший полубайт + 'A'). Нас интересуют первые 7 символов
+  // (имя "TORSHER"), остальное — заполнение пробелами и служебный суффикс.
+  char decoded[16];
+  for (int i = 0; i < 15; i++) {
+    uint8_t hi = buf[13 + i * 2] - 'A';
+    uint8_t lo = buf[13 + i * 2 + 1] - 'A';
+    decoded[i] = (char)((hi << 4) | lo);
+  }
+  decoded[15] = 0;
+  while (strlen(decoded) > 0 && decoded[strlen(decoded) - 1] == ' ') decoded[strlen(decoded) - 1] = 0;
+  if (strcasecmp(decoded, NBNS_NAME) != 0) return;
+
+  IPAddress ip = WiFi.localIP();
+  uint8_t resp[64];
+  memset(resp, 0, sizeof(resp));
+  resp[0] = buf[0]; resp[1] = buf[1];      // тот же Transaction ID, что в запросе
+  resp[2] = 0x84; resp[3] = 0x00;          // флаги: ответ, authoritative
+  resp[6] = 0x00; resp[7] = 0x01;          // ANCOUNT = 1
+  memcpy(resp + 12, buf + 12, 34);         // то же закодированное имя (34 байта: длина+имя+терминатор)
+  resp[46] = 0x00; resp[47] = 0x20;        // TYPE = NB (0x0020)
+  resp[48] = 0x00; resp[49] = 0x01;        // CLASS = IN
+  // resp[50..53] = TTL = 0 (не кэшировать — уже обнулено выше memset'ом)
+  resp[54] = 0x00; resp[55] = 0x06;        // RDLENGTH = 6 (2 байта флагов + 4 байта IP)
+  resp[56] = 0x00; resp[57] = 0x00;        // NB_FLAGS = 0 (обычное уникальное имя)
+  resp[58] = ip[0]; resp[59] = ip[1]; resp[60] = ip[2]; resp[61] = ip[3];
+
+  nbnsUdp.beginPacket(nbnsUdp.remoteIP(), nbnsUdp.remotePort());
+  nbnsUdp.write(resp, 62);
+  nbnsUdp.endPacket();
+}
+
+// ------------------------------------------------------------------
 // Своя страница точки доступа "Torsher-Setup" для телефона, вместо
 // стандартной (и некрасивой) страницы HomeSpan — тёмная/янтарная, в стиле
 // самого приложения. Поднимаем Wi-Fi AP, DNS-редирект (чтобы телефон сам
@@ -988,6 +1045,9 @@ void setup() {
   httpApi.begin();
   Serial.printf("[ЛАМПА] локальный API на порту %d\n", API_PORT);
 
+  nbnsUdp.begin(137);
+  Serial.println("[ЛАМПА] NetBIOS: http://torsher/ (для Windows, без .local)");
+
   webUi.on("/", HTTP_GET, webUiHome);
   webUi.onNotFound(webUiHome);
   webUi.begin();
@@ -1027,6 +1087,7 @@ void loop() {
   httpApi.handleClient();
   webUi.handleClient();
   pollOffUdp();
+  nbnsHandle();
 
   if (WiFi.status() != WL_CONNECTED) {
     if (!wifiDisconnectedSince) {
