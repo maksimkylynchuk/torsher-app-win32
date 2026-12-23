@@ -509,6 +509,23 @@ async function runSetup1({ fresh = false } = {}) {
         setupPollTimer = setTimeout(tryOnce, 3000);
         return;
       }
+      // Найденная настоящая причина "вечного поиска": без включённых служб
+      // геолокации Windows не даёт НИ ОДНОЙ программе без админ-прав узнать,
+      // к какой Wi-Fi сети подключён компьютер (ошибка WlanQueryInterface) —
+      // поэтому вместо расплывчатой ошибки сразу говорим, что включить, и
+      // даём кнопку, открывающую нужную страницу параметров Windows.
+      if (r.reason === 'location-blocked') {
+        el('s1Sub').innerHTML = 'Включи службы геолокации в Windows —<br>' +
+          'без них Windows не даёт программе видеть<br>Wi-Fi сети.<br>' +
+          '<a href="#" id="s1LocationLink" style="color:var(--accent)">Открыть параметры Windows</a>';
+        const link = el('s1LocationLink');
+        if (link) link.addEventListener('click', (e) => {
+          e.preventDefault();
+          window.lampApi.wifiOpenLocationSettings();
+        });
+        setupPollTimer = setTimeout(tryOnce, 3000);
+        return;
+      }
       // Было видно только вечный спиннер "Ищем лампу рядом" без единой зацепки,
       // на чём именно застряло — reason/error из startSearch() теперь выводится
       // прямо под спиннером, чтобы было понятно, где конкретно затык (не нашли

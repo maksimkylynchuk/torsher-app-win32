@@ -24,6 +24,17 @@ async function startSearch() {
   // всё ещё "искал". Теперь любая внутренняя ошибка — это просто ещё одна
   // неудачная попытка, а не остановка поиска.
   try {
+    // Настоящая и единственная подтверждённая причина "вечного поиска" в этом
+    // сеансе отладки: на компьютере выключены службы геолокации Windows, из-за
+    // чего Windows отказывает ЛЮБОЙ программе без админ-прав в доступе к имени
+    // и состоянию Wi-Fi сети (ошибка WlanQueryInterface/5). Из-за этого ни одна
+    // наша проверка "уже подключились?" не могла сработать, даже когда
+    // компьютер был реально подключён к Torsher-Setup. Проверяем это явно и
+    // сразу говорим пользователю, что включить, а не тонем в бесполезных
+    // повторах "не нашли сеть".
+    const locationBlocked = await wifi.locationPermissionBlocked();
+    if (locationBlocked) return { ok: false, reason: 'location-blocked' };
+
     const hasAdapter = await wifi.hasAdapter();
     if (!hasAdapter) return { ok: false, reason: 'no-adapter' };
 

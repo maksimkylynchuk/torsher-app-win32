@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, ipcMain, screen, nativeImage, dialog } = require('electron');
+const { app, BrowserWindow, Tray, ipcMain, screen, nativeImage, dialog, shell } = require('electron');
 const path = require('path');
 const lamp = require('./lamp');
 const wifi = require('./wifi');
@@ -377,6 +377,12 @@ ipcMain.handle('wifi:resetSearch', () => setupWizard.resetSearch());
 ipcMain.handle('wifi:listNetworks', () => setupWizard.listNetworks());
 ipcMain.handle('wifi:connectHome', (e, ssid, password) => setupWizard.connectHome(ssid, password));
 ipcMain.handle('wifi:continueWithoutNetwork', () => setupWizard.continueWithoutNetwork());
+// Без включённых служб геолокации Windows не даёт ни одной программе без
+// админ-прав узнать, к какой Wi-Fi сети подключён компьютер (см. комментарий
+// в setupWizard.js/startSearch) — открываем пользователю нужную страницу
+// параметров Windows одной кнопкой, вместо того чтобы объяснять словами, куда
+// идти самому.
+ipcMain.handle('wifi:openLocationSettings', () => shell.openExternal('ms-settings:privacy-location'));
 
 ipcMain.handle('app:getVersion', () => app.getVersion());
 ipcMain.handle('app:checkForUpdate', () => checkForAppUpdate(true));

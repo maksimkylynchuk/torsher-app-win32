@@ -37,6 +37,26 @@ function looksLikeNoAdapter(stdout) {
   return low.includes('no wireless interface') || low.includes('нет беспроводных интерфейсов');
 }
 
+// Настоящая причина "вечного поиска лампы", найденная по точному тексту
+// ошибки (ERROR: WlanQueryInterface function was returned error 5. ...
+// требуется повышение прав / "Включите службы определения местоположения"):
+// начиная с определённой версии Windows, "netsh wlan show interfaces"
+// (и любая другая программа без админ-прав) не получает SSID/состояние
+// сети, если в Windows выключены службы геолокации — это их способ не
+// давать приложениям вычислять местоположение по имени сети. Из-за этого
+// КАЖДЫЙ наш запрос "видит ли компьютер сеть" молча проваливался (r.ok
+// false), и мастер настройки никогда не мог подтвердить, что компьютер уже
+// подключился к Torsher-Setup — даже когда это было видно в самой Windows.
+function isLocationPermissionError(r) {
+  const t = ((r.stdout || '') + ' ' + (r.stderr || '')).toLowerCase();
+  return t.includes('wlanqueryinterface') || t.includes('privacy-location');
+}
+
+async function locationPermissionBlocked() {
+  const r = await run(['wlan', 'show', 'interfaces']);
+  return !r.ok && isLocationPermissionError(r);
+}
+
 async function hasAdapter() {
   // Без адаптера netsh явно говорит, что беспроводных интерфейсов нет —
   // текст отличается по языку системы, поэтому проверяем код возврата тоже:
@@ -275,5 +295,6 @@ module.exports = {
   scanNetworks,
   connect,
   waitForSsid,
-  connectToSetupAp
+  connectToSetupAp,
+  locationPermissionBlocked
 };
