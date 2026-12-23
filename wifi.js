@@ -161,6 +161,15 @@ async function waitForSsid(ssid, timeoutMs = 20000) {
 }
 
 async function connectToSetupAp(timeoutMs = 25000) {
+  // Если пользователь уже сам вручную подключил компьютер к "Torsher-Setup"
+  // (например, из обычных настроек Wi-Fi Windows) — ничего переподключать не
+  // нужно и не стоит: повторный "netsh wlan connect" к уже активной сети
+  // иногда сам же на миг рвёт соединение или возвращает ошибку "уже
+  // подключено", и каждая повторная попытка мастера (каждые 3 секунды) как
+  // раз на это и натыкалась, застревая на "Ищем лампу рядом" бесконечно.
+  const already = await getCurrentSsid();
+  if (already === SETUP_AP_SSID) return { ok: true };
+
   const r = await connect(SETUP_AP_SSID, SETUP_AP_PASSWORD);
   if (!r.ok) return r;
   const ok = await waitForSsid(SETUP_AP_SSID, timeoutMs);
