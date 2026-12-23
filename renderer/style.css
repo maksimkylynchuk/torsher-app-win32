@@ -10,7 +10,7 @@
   --muted: #8D8D93;
   --line: #3A3A3E;
   --online: #4ADE80;
-  --offline: #5A5A60;
+  --offline: #F23F42;
 }
 
 * {
@@ -159,6 +159,14 @@ input[type=range]:disabled { cursor: not-allowed; }
 input.warm::-webkit-slider-runnable-track { background: linear-gradient(to right, #FFB648, #FFDDA6 55%, #FFFFFF); }
 input.warm::-moz-range-track { background: linear-gradient(to right, #FFB648, #FFDDA6 55%, #FFFFFF); }
 input.warm::-moz-range-progress { background: transparent; }
+
+/* Лампа не в сети/выключена: и яркость (через --f), и теплота должны
+   выглядеть одинаково серыми и некликабельными — раньше только полоска
+   яркости сереет, а градиент теплоты оставался цветным. */
+input.warm:disabled::-webkit-slider-runnable-track { background: var(--line); }
+input.warm:disabled::-moz-range-track { background: var(--line); }
+input[type=range]:disabled::-webkit-slider-thumb { background: var(--muted); }
+input[type=range]:disabled::-moz-range-thumb { background: var(--muted); }
 
 .kelvin-wrap { position: relative; height: 32px; }
 .kelvin-dot { position: absolute; top: 13px; width: 6px; height: 6px; border-radius: 3px; transform: translateX(-50%); pointer-events: none; }
