@@ -140,7 +140,7 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.20.0";
+const char *FW_VERSION = "1.21.0";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
 const int   API_PORT   = 8080;          // сюда стучится программа на компьютере
 // Отдельный предельно быстрый способ выключить лампу — один UDP-пакет без
@@ -179,8 +179,6 @@ const int KELVIN_MIN = 2700;
 const int KELVIN_MAX = 6500;
 const int KELVIN_PRESETS[] = {2700, 3500, 4500, 6500}; // точки-"магниты" на шкале
 const int KELVIN_PRESETS_N = 4;
-// Три плитки-сцены для HomeKit/Siri — по одной на характерную точку шкалы
-const int PRESET_WARM_K = 2700, PRESET_MIX_K = 4500, PRESET_COLD_K = 6500;
 
 // ====== ПАРАМЕТРЫ ======
 const int   PWM_FREQ      = 20000;
@@ -225,7 +223,7 @@ struct TouchButton {
 
 // ------------------------------------------------------------------
 struct Lamp : Service::LightBulb {
-  SpanCharacteristic *power, *level;
+  SpanCharacteristic *power, *level, *mireds = nullptr;
   LedPin *warmPin = nullptr, *coldPin = nullptr;
   Pixel *strip = nullptr;
   TouchButton b1{PIN_TOUCH1}, b2{PIN_TOUCH2};
@@ -246,6 +244,17 @@ struct Lamp : Service::LightBulb {
     kelvin = prefs.getUShort("kelvin", 4500);
     kelvinSavedVal = kelvin;
 
+    // Раньше тепло/холод выбирались тремя ОТДЕЛЬНЫМИ переключателями-
+    // аксессуарами ("Тёплый"/"Смешанный"/"Холодный") — это был обходной путь,
+    // пока в лампе не было настоящей характеристики температуры цвета. Теперь
+    // температура — родная характеристика HomeKit прямо на самой лампе
+    // (ColorTemperature, в единицах mired = 1000000/кельвины; чем холоднее
+    // свет, тем МЕНЬШЕ mired, поэтому min/max переставлены местами
+    // относительно KELVIN_MIN/KELVIN_MAX). Дом сам рисует для нее ползунок
+    // цветовой температуры прямо на плитке лампы.
+    mireds = new Characteristic::ColorTemperature(1000000 / kelvin, true);
+    mireds->setRange(1000000 / KELVIN_MAX, 1000000 / KELVIN_MIN, 1);
+
 #if TEST_STRIP
     strip = new Pixel(PIN_STRIP);
 #else
@@ -257,7 +266,13 @@ struct Lamp : Service::LightBulb {
     b2.calibrate();
   }
 
-  boolean update() override { return true; }
+  boolean update() override {
+    if (mireds->updated()) {
+      int k = 1000000 / mireds->getNewVal();
+      setKelvin(k);
+    }
+    return true;
+  }
 
   // Записать уровни каналов (0..100 %) прямо на выходы
   void setRaw(float w, float c) {
@@ -287,6 +302,12 @@ struct Lamp : Service::LightBulb {
     if (k < KELVIN_MIN) k = KELVIN_MIN;
     if (k > KELVIN_MAX) k = KELVIN_MAX;
     kelvin = k;
+    // setKelvin() вызывается и НЕ из update() этой же характеристики — из
+    // кнопки на самой лампе (nextKelvinPreset) и из HTTP API программы на
+    // компьютере, — так что тут же подтягиваем значение в саму характеристику
+    // ColorTemperature, иначе после смены температуры не через HomeKit в
+    // приложении "Дом" был бы виден старый ползунок до следующего опроса.
+    if (mireds) mireds->setVal(1000000 / kelvin);
     // Запись во флеш (prefs.putUShort) занимает десятки миллисекунд и блокирует
     // loop() — а значит и обработку HomeKit/HTTP в это время. Раньше она
     // выполнялась на КАЖДЫЙ вызов, а при перетаскивании ползунка температуры
@@ -463,38 +484,6 @@ struct Lamp : Service::LightBulb {
     curWarm += (w - curWarm) * 0.12;
     curCold += (c - curCold) * 0.12;
     setRaw(curWarm, curCold);
-  }
-};
-
-// ------------------------------------------------------------------
-// Отдельная плитка-переключатель режима света. Нажал — лампа переключилась
-// на этот режим и включилась, сама плитка через мгновение гаснет обратно
-// (как кнопка-сцена), чтобы можно было нажать её снова.
-struct ModeSwitch : Service::Switch {
-  SpanCharacteristic *on;
-  Lamp *lamp;
-  int presetKelvin;
-  uint32_t offAt = 0;
-
-  ModeSwitch(Lamp *l, int k) : Service::Switch() {
-    lamp = l;
-    presetKelvin = k;
-    on = new Characteristic::On(false);
-  }
-
-  boolean update() override {
-    if (on->getNewVal()) {
-      lamp->setKelvin(presetKelvin);
-      offAt = millis() + 400;
-    }
-    return true;
-  }
-
-  void loop() override {
-    if (offAt && millis() > offAt) {
-      on->setVal(false);
-      offAt = 0;
-    }
   }
 };
 
@@ -1157,30 +1146,18 @@ void setup() {
   homeSpan.setPairingCode(HK_PAIRING_CODE);
   homeSpan.setQRID(HK_QR_SETUP_ID);
 
+  // Раньше тут были ещё три отдельных аксессуара-переключателя ("Тёплый" /
+  // "Смешанный" / "Холодный") как обходной путь для выбора температуры цвета
+  // без родной характеристики ColorTemperature. Теперь она есть прямо на
+  // самой лампе (см. Lamp()), и три лишних плитки в "Доме" больше не нужны —
+  // их придётся один раз вручную удалить из "Дома" на телефоне, сама лампа
+  // их больше не публикует.
   new SpanAccessory();
     new Service::AccessoryInformation();
       new Characteristic::Identify();
       new Characteristic::Name("Floor Lamp");
       new Characteristic::FirmwareRevision(FW_VERSION);
     Lamp *lamp = new Lamp();
-
-  new SpanAccessory();
-    new Service::AccessoryInformation();
-      new Characteristic::Identify();
-      new Characteristic::Name("Тёплый");
-    new ModeSwitch(lamp, PRESET_WARM_K);
-
-  new SpanAccessory();
-    new Service::AccessoryInformation();
-      new Characteristic::Identify();
-      new Characteristic::Name("Смешанный");
-    new ModeSwitch(lamp, PRESET_MIX_K);
-
-  new SpanAccessory();
-    new Service::AccessoryInformation();
-      new Characteristic::Identify();
-      new Characteristic::Name("Холодный");
-    new ModeSwitch(lamp, PRESET_COLD_K);
 
   g_lamp = lamp;
 
