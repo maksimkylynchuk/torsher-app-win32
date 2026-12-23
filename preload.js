@@ -7,6 +7,8 @@ contextBridge.exposeInMainWorld('lampApi', {
   updateFirmwareFromGithub: () => ipcRenderer.invoke('lamp:updateFirmwareFromGithub'),
   getAppVersion: () => ipcRenderer.invoke('app:getVersion'),
   checkForAppUpdate: () => ipcRenderer.invoke('app:checkForUpdate'),
+  installAppUpdate: () => ipcRenderer.invoke('app:installUpdate'),
+  onAppUpdateStage: (cb) => ipcRenderer.on('app:updateStage', (e, stage) => cb(stage)),
   getPcOn: () => ipcRenderer.invoke('lamp:getPcOn'),
   setPcOn: (v) => ipcRenderer.invoke('lamp:setPcOn', v),
   getPcOff: () => ipcRenderer.invoke('lamp:getPcOff'),

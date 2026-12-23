@@ -112,6 +112,10 @@ function toggleWindow() {
   // из браузера (torsher.local) — не ждём следующего обычного опроса,
   // сверяем реальное состояние лампы сразу же, пока окно показывается.
   refreshStatus();
+  // Статус обновления программы мог прийти, пока окно было скрыто (фоновая
+  // проверка раз в 4 часа) — досылаем его сейчас, чтобы не теряться и не
+  // показывать системное окно, но и не остаться незамеченным насовсем.
+  if (lastAppUpdateStage) win.webContents.send('app:updateStage', lastAppUpdateStage);
 }
 
 // Контент меняет высоту (главный экран / экран настроек, развёрнутые блоки),
@@ -195,64 +199,75 @@ function createTray() {
 // ----- Обновление самой программы через GitHub Releases -----
 // Работает только в собранной (установленной через NSIS) версии — в
 // portable или при запуске "electron ." просто ничего не делает.
+//
+// Раньше каждый шаг (найдено/скачиваю/готово) показывался отдельным
+// системным диалоговым окном Windows поверх всего экрана — лишние окна,
+// лишние подтверждения, и это ещё и всплывало само по себе при фоновой
+// проверке раз в 4 часа, даже если программу никто не трогал. Теперь вместо
+// диалогов статус и процент скачивания шлются прямо в уже открытое окно
+// программы — точно так же, как прогресс заливки прошивки на лампу — и
+// показываются только внутри раздела "Обновление ПО", без всплывающих окон.
 autoUpdater.autoDownload = true;
 autoUpdater.autoInstallOnAppQuit = true;
 
-function notify(title, body) {
-  // Было через Notification (системный тост), но на Windows тост часто
-  // не показывается без привязки AppUserModelID к ярлыку — обычное
-  // диалоговое окно работает гарантированно и везде.
-  dialog.showMessageBox({ type: 'info', title, message: body, buttons: ['Ок'] }).catch(() => {});
-}
-
-// Ручная проверка (из меню трея) должна показать результат, даже если
-// обновлений нет — иначе кажется, что кнопка вообще ничего не делает.
+// Ручная проверка (из трея или из программы) должна показать результат, даже
+// если обновлений нет — иначе кажется, что кнопка вообще ничего не делает.
+// Фоновая же проверка (раз в 4 часа) молчит, пока реально нечего скачивать —
+// и не прерывает работу лишними всплытиями, пока пользователь не заглянет
+// в программу сам.
 let manualCheck = false;
+let appUpdateReady = false; // скачано и ждёт установки (кнопкой пользователя)
+let lastAppUpdateStage = null; // чтобы повторно показать статус при следующем открытии окна
+
+function sendAppUpdateStage(stage, extra = {}) {
+  lastAppUpdateStage = { stage, ...extra };
+  if (win) win.webContents.send('app:updateStage', lastAppUpdateStage);
+}
 
 function checkForAppUpdate(manual = false) {
   if (!app.isPackaged) {
-    if (manual) notify('Floor Lamp', 'Проверка обновлений работает только в установленной версии (не при запуске из исходников).');
+    if (manual) sendAppUpdateStage('not-packaged');
     return;
   }
   manualCheck = manual;
+  if (manual) sendAppUpdateStage('checking');
   autoUpdater.checkForUpdates().catch((e) => {
     console.log('[обновление программы]', e.message);
-    if (manualCheck) notify('Floor Lamp', 'Не удалось проверить обновления: ' + e.message);
+    if (manualCheck) sendAppUpdateStage('error', { error: e.message });
     manualCheck = false;
   });
 }
 
-// Без этого обработчика electron-updater при ошибке показывает своё сырое
-// системное окно с полным текстом ошибки и стеком вызовов (так и было видно
-// пользователю "Cannot find latest.yml..." целиком) — перехватываем сами и
-// показываем короткое понятное сообщение, как и при обычном сбое проверки.
 autoUpdater.on('error', (e) => {
   console.log('[обновление программы]', e && e.message);
-  if (manualCheck) notify('Floor Lamp', 'Не удалось проверить обновления: ' + (e && e.message));
+  if (manualCheck) sendAppUpdateStage('error', { error: e && e.message });
   manualCheck = false;
 });
 
 autoUpdater.on('update-not-available', () => {
-  if (manualCheck) notify('Floor Lamp', 'У вас установлена последняя версия.');
+  if (manualCheck) sendAppUpdateStage('not-available');
   manualCheck = false;
 });
 
 autoUpdater.on('update-available', (info) => {
-  if (manualCheck) notify('Floor Lamp', `Найдена версия ${info.version}, скачиваю...`);
+  // Нашли версию и уже начали качать (autoDownload=true) — показываем сразу
+  // полосу прогресса, не дожидаясь первого события download-progress.
+  sendAppUpdateStage('downloading', { percent: 0, version: info.version });
 });
 
-autoUpdater.on('update-downloaded', () => {
+autoUpdater.on('download-progress', (p) => {
+  sendAppUpdateStage('downloading', { percent: Math.round(p.percent) });
+});
+
+autoUpdater.on('update-downloaded', (info) => {
   manualCheck = false;
-  const choice = dialog.showMessageBoxSync({
-    type: 'info',
-    buttons: ['Перезапустить сейчас', 'Позже'],
-    defaultId: 0,
-    cancelId: 1,
-    title: 'Floor Lamp',
-    message: 'Доступно обновление программы',
-    detail: 'Обновление уже скачано. Перезапустить сейчас, чтобы применить?'
-  });
-  if (choice === 0) autoUpdater.quitAndInstall();
+  appUpdateReady = true;
+  sendAppUpdateStage('ready', { version: info.version });
+});
+
+// Установка — только по явному нажатию в самой программе, никогда сама по себе.
+ipcMain.handle('app:installUpdate', () => {
+  if (appUpdateReady) autoUpdater.quitAndInstall();
 });
 
 // Единая точка опроса реального статуса лампы. Запросы к лампе не всегда

@@ -236,20 +236,61 @@ async function refreshDeviceScreen() {
 
 window.lampApi.getAppVersion().then((v) => { el('appVersion').textContent = v || '—'; });
 
+// Раньше каждый шаг обновления программы (найдено/скачиваю/готово) всплывал
+// отдельным системным окном Windows поверх всего экрана — лишние окна и
+// подтверждения, плюс это внезапно всплывало само по себе при тихой фоновой
+// проверке. Теперь весь прогресс — прямо в этой кнопке и строке статуса,
+// без единого системного диалога; "перезапустить и установить" — тоже
+// просто повторное нажатие на ту же кнопку, когда она станет готова.
 let appUpdateBusy = false;
+let appUpdateReadyToInstall = false;
+
 el('appUpdateBtn').addEventListener('click', async () => {
+  if (appUpdateReadyToInstall) {
+    window.lampApi.installAppUpdate();
+    return;
+  }
   if (appUpdateBusy) return;
   appUpdateBusy = true;
   el('appUpdateStatus').textContent = '';
   el('appUpdateBtn').textContent = 'Проверяю...';
-  // Результат (найдено/не найдено/скачалось) приходит отдельным системным
-  // диалогом из main.js — тут только запускаем проверку и возвращаем кнопку
-  // в обычный вид, не дожидаясь результата.
   await window.lampApi.checkForAppUpdate();
-  setTimeout(() => {
-    el('appUpdateBtn').textContent = 'Обновление ПО';
+});
+
+window.lampApi.onAppUpdateStage((s = {}) => {
+  const btn = el('appUpdateBtn');
+  const status = el('appUpdateStatus');
+  if (s.stage === 'checking') {
+    appUpdateBusy = true;
+    btn.textContent = 'Проверяю...';
+    status.textContent = '';
+  } else if (s.stage === 'not-packaged') {
     appUpdateBusy = false;
-  }, 1200);
+    clearBtnProgress(btn);
+    btn.textContent = 'Обновление ПО';
+    status.textContent = 'Доступно только в установленной версии';
+  } else if (s.stage === 'not-available') {
+    appUpdateBusy = false;
+    clearBtnProgress(btn);
+    btn.textContent = 'Обновление ПО';
+    status.textContent = 'У вас уже последняя версия';
+    setTimeout(() => { if (!appUpdateBusy && !appUpdateReadyToInstall) status.textContent = ''; }, 4000);
+  } else if (s.stage === 'error') {
+    appUpdateBusy = false;
+    clearBtnProgress(btn);
+    btn.textContent = 'Обновление ПО';
+    status.textContent = 'Не получилось: ' + (s.error || 'неизвестная ошибка');
+  } else if (s.stage === 'downloading') {
+    appUpdateBusy = true;
+    setBtnProgress(btn, 'Скачиваю', typeof s.percent === 'number' ? s.percent : undefined);
+    status.textContent = s.version ? ('Версия ' + s.version) : '';
+  } else if (s.stage === 'ready') {
+    appUpdateBusy = false;
+    appUpdateReadyToInstall = true;
+    clearBtnProgress(btn);
+    btn.textContent = 'Перезапустить и установить';
+    status.textContent = s.version ? ('Готово — версия ' + s.version) : 'Готово';
+  }
 });
 
 let fwBusy = false;
