@@ -140,7 +140,7 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.21.3";
+const char *FW_VERSION = "1.21.4";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
 const int   API_PORT   = 8080;          // сюда стучится программа на компьютере
 // Отдельный предельно быстрый способ выключить лампу — один UDP-пакет без
@@ -699,22 +699,20 @@ h2{font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;le
 .btn:disabled{opacity:.5;cursor:default}
 input[type=file]{width:100%;color:var(--muted);font-size:13px}
 .status-line{font-size:12px;color:var(--muted);margin-top:8px;min-height:16px}
-/* Телефон / узкий экран — просто лента карточек вниз (1 колонка).
-   Экран шире — настоящие плитки слева направо, и перенос на следующую
-   строку, когда место кончилось; чем шире окно, тем больше колонок
-   помещается само по себе (auto-fill сам считает, сколько влезет). */
+/* Сам журнал — всегда просто лента записей вниз, одной колонкой (это же
+   текст, читать его удобнее подряд, а не вразбивку по плиткам). Плитками
+   на большом экране раскладывается не журнал, а весь интерфейс целиком —
+   см. @media ниже, где в плитки встают сами карточки экрана. */
 .log-grid{display:none;grid-template-columns:1fr;gap:8px;max-height:260px;overflow:auto;margin-top:10px}
 .log-tile{background:var(--tile);border-radius:10px;padding:8px 10px;font-size:12px;line-height:1.4;word-break:break-word}
 .log-tile .t{display:block;color:var(--muted);font-size:11px;margin-bottom:3px}
-@media (min-width:520px){
-  .log-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
-}
 @media (min-width:860px){
-  /* На большом экране ПК открываем не только журнал плитками, но и всю
-     страницу чуть шире — иначе плитки всё равно жмутся в узкую телефонную
-     колонку по центру экрана. */
-  .wrap{max-width:820px}
-  .log-grid{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
+  /* Телефон / узкий экран — карточки идут лентой вниз, как обычная веб-
+     страница. Экран шире (открыли на ПК) — сами карточки выстраиваются
+     плитками по 2 в ряд, а не одной узкой телефонной колонкой по центру. */
+  .wrap{max-width:860px;display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+  .wrap > .hdr, .wrap > p.note{grid-column:1 / -1}
+  .card{margin-bottom:0}
 }
 .code{font-family:'SF Mono',Consolas,monospace;font-size:22px;font-weight:700;letter-spacing:.06em;text-align:center;margin:4px 0 12px;color:var(--accent)}
 .qr{display:block;margin:0 auto 12px;width:160px;height:160px;border-radius:12px;background:#fff;padding:8px}
