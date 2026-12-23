@@ -18,6 +18,10 @@
      даже при смешанном свете
    - Помнит последнее состояние после отключения питания
    - Обновление прошивки по Wi-Fi из Arduino IDE (OTA), пароль: 123321
+   - Своя веб-страница управления прямо в браузере: http://torsher.local
+     (вкл/выкл, яркость, теплота, заливка прошивки файлом, QR/код для
+     Apple «Дома») — работает без программы для Windows, с телефона
+     или любого компьютера, пока лампа на домашней сети
 
   ОБНОВЛЕНИЕ ИЗ ИНТЕРНЕТА (без компьютера рядом с лампой):
    1. На компьютере меняешь FW_VERSION (например "1.1" -> "1.2"),
@@ -66,7 +70,7 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.10.1";
+const char *FW_VERSION = "1.11.0";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
 const int   API_PORT   = 8080;          // сюда стучится программа на компьютере
 // Отдельный предельно быстрый способ выключить лампу — один UDP-пакет без
@@ -410,6 +414,15 @@ struct ModeSwitch : Service::Switch {
 //   POST /api/update/run     -> {"ok":true}, само обновление запускается в loop()
 //   POST /api/ota?pwd=123321 <- тело: сырые байты .bin — заливка прошивки файлом из программы
 WebServer httpApi(API_PORT);
+// Веб-страница управления прямо в браузере (без программы для Windows) —
+// на 80 порту, чтобы открывалась просто по http://torsher.local, без номера
+// порта. Сама страница ничего не умеет сама — она лишь HTML+JS, все команды
+// шлёт обратно на httpApi (8080) теми же /api/..., что и программа. Поэтому
+// тут нет ничего, что работает только на Windows (автозапуск, смена Wi-Fi
+// сети компьютера) — только то, что одинаково доступно что из программы,
+// что из любого браузера: вкл/выкл, яркость, теплота света, заливка
+// прошивки файлом, код/QR для Apple «Дома».
+WebServer webUi(80);
 WiFiUDP offUdp;
 Lamp *g_lamp = nullptr;
 
@@ -553,6 +566,214 @@ void apiHomeKit() {
 }
 
 // ------------------------------------------------------------------
+// HTML-страница управления лампой из обычного браузера, по адресу
+// http://torsher.local (пока лампа на домашней сети, не в режиме
+// настройки). __API_PORT__ подменяется на реальный номер порта (8080)
+// при каждом запросе — чтобы страница сама обращалась за данными
+// и командами к httpApi (см. apiStatus/apiSet/apiOta/apiHomeKit выше).
+const char *WEBUI_HTML_TEMPLATE = R"HTMLPAGE(<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Торшер</title>
+<style>
+:root{--bg:#0B0B0C;--card:#161618;--tile:#202023;--accent:#F5D547;--text:#F4F4F5;--muted:#8D8D93;--online:#4ADE80;--offline:#5A5A60}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:'Segoe UI',Inter,sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{max-width:420px;margin:0 auto;padding:22px 18px 40px}
+.hdr{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+.icon-circle{width:44px;height:44px;border-radius:22px;background:var(--card);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.hdr h1{font-size:18px;font-weight:700;margin:0;flex-grow:1}
+.dot{width:9px;height:9px;border-radius:5px;background:var(--offline)}
+.dot.on{background:var(--online)}
+.card{background:var(--card);border-radius:18px;padding:16px;margin-bottom:14px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.row + .row{margin-top:14px}
+.label{font-size:14px;color:var(--text)}
+.val{font-size:13px;color:var(--muted)}
+.switch{width:50px;height:30px;border-radius:15px;background:var(--tile);border:none;display:flex;align-items:center;padding:3px;cursor:pointer;justify-content:flex-start}
+.switch.on{background:var(--accent);justify-content:flex-end}
+.switch .knob{width:24px;height:24px;border-radius:12px;background:var(--text)}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:6px;border-radius:3px;background:var(--tile);margin:10px 0 2px}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:10px;background:#fff;border:2px solid var(--accent);cursor:pointer}
+input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:10px;background:#fff;border:2px solid var(--accent);cursor:pointer;border:2px solid var(--accent)}
+#bright{background:linear-gradient(to right,var(--accent) var(--p,75%),var(--tile) var(--p,75%))}
+#kelvin{background:linear-gradient(to right,#FF9F43,#FFD9A0 40%,#E6EEFF 70%,#8DB8FF)}
+h2{font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:0 0 12px}
+.btn{display:block;width:100%;height:46px;border:none;border-radius:14px;background:var(--accent);color:#0B0B0C;font-size:14px;font-weight:700;cursor:pointer;margin-top:10px}
+.btn:disabled{opacity:.5;cursor:default}
+input[type=file]{width:100%;color:var(--muted);font-size:13px}
+.status-line{font-size:12px;color:var(--muted);margin-top:8px;min-height:16px}
+.code{font-family:'SF Mono',Consolas,monospace;font-size:22px;font-weight:700;letter-spacing:.06em;text-align:center;margin:4px 0 12px;color:var(--accent)}
+.qr{display:block;margin:0 auto 12px;width:160px;height:160px;border-radius:12px;background:#fff;padding:8px}
+p.note{font-size:12px;color:var(--muted);line-height:1.5;margin:0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hdr">
+    <div class="icon-circle"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#F5D547" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><g transform="translate(0,1.5)"><path d="M8 3h8l3 7H5z"></path><path d="M12 10v9"></path><path d="M8 21h8"></path></g></svg></div>
+    <h1>Торшер</h1>
+    <span class="dot" id="dot"></span>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <span class="label">Питание</span>
+      <button class="switch" id="powerSwitch" aria-label="Включить или выключить"><span class="knob"></span></button>
+    </div>
+    <div class="row" style="margin-top:16px">
+      <span class="label">Яркость</span>
+      <span class="val" id="brightVal">75%</span>
+    </div>
+    <input type="range" id="bright" min="1" max="100" value="75">
+    <div class="row" style="margin-top:14px">
+      <span class="label">Теплота света</span>
+      <span class="val" id="kelvinVal">4500 K</span>
+    </div>
+    <input type="range" id="kelvin" min="2700" max="6500" step="50" value="4500">
+  </div>
+
+  <div class="card">
+    <h2>Обновление прошивки</h2>
+    <div class="row">
+      <span class="label">Установлена версия</span>
+      <span class="val" id="fwVal">—</span>
+    </div>
+    <div style="margin-top:12px">
+      <input type="file" id="fwFile" accept=".bin">
+      <button class="btn" id="fwBtn">Загрузить и обновить</button>
+      <div class="status-line" id="fwStatus"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Добавить в Apple «Дом»</h2>
+    <img class="qr" id="hkQr" alt="QR-код HomeKit">
+    <div class="code" id="hkCode">—</div>
+    <p class="note">В приложении «Дом»: «+» → «Добавить аксессуар» → «Ввести код вручную» — или наведи камеру на QR-код.</p>
+  </div>
+</div>
+
+<script>
+var API = 'http://' + location.hostname + ':__API_PORT__';
+var state = { on:false, bright:75, kelvin:4500 };
+var pendingBright = null, pendingKelvin = null;
+
+function setDot(ok){ document.getElementById('dot').className = 'dot' + (ok ? ' on' : ''); }
+
+function applyStatus(s){
+  state.on = s.on; state.bright = s.bright; state.kelvin = s.kelvin;
+  document.getElementById('powerSwitch').className = 'switch' + (s.on ? ' on' : '');
+  if (pendingBright === null) {
+    document.getElementById('bright').value = s.bright;
+    document.getElementById('brightVal').textContent = s.bright + '%';
+    document.getElementById('bright').style.setProperty('--p', s.bright + '%');
+  }
+  if (pendingKelvin === null) {
+    document.getElementById('kelvin').value = s.kelvin;
+    document.getElementById('kelvinVal').textContent = s.kelvin + ' K';
+  }
+  document.getElementById('fwVal').textContent = s.fw || '—';
+}
+
+function refresh(){
+  fetch(API + '/api/status').then(function(r){ return r.json(); }).then(function(s){
+    setDot(true); applyStatus(s);
+  }).catch(function(){ setDot(false); });
+}
+
+function sendSet(body){
+  return fetch(API + '/api/set', { method:'POST', headers:{'Content-Type':'text/plain'}, body: JSON.stringify(body) });
+}
+
+document.getElementById('powerSwitch').addEventListener('click', function(){
+  var next = !state.on;
+  state.on = next;
+  this.className = 'switch' + (next ? ' on' : '');
+  sendSet({ on: next }).then(refresh);
+});
+
+var brightInput = document.getElementById('bright');
+brightInput.addEventListener('input', function(){
+  pendingBright = this.value;
+  document.getElementById('brightVal').textContent = this.value + '%';
+  this.style.setProperty('--p', this.value + '%');
+});
+brightInput.addEventListener('change', function(){
+  sendSet({ bright: parseInt(this.value, 10) }).then(function(){ pendingBright = null; refresh(); });
+});
+
+var kelvinInput = document.getElementById('kelvin');
+kelvinInput.addEventListener('input', function(){
+  pendingKelvin = this.value;
+  document.getElementById('kelvinVal').textContent = this.value + ' K';
+});
+kelvinInput.addEventListener('change', function(){
+  sendSet({ kelvin: parseInt(this.value, 10) }).then(function(){ pendingKelvin = null; refresh(); });
+});
+
+document.getElementById('fwBtn').addEventListener('click', function(){
+  var btn = this;
+  var file = document.getElementById('fwFile').files[0];
+  var statusEl = document.getElementById('fwStatus');
+  if (!file) { statusEl.textContent = 'Сначала выбери .bin файл прошивки'; return; }
+  btn.disabled = true;
+  statusEl.textContent = 'Загружаю (' + Math.round(file.size / 1024) + ' КБ)...';
+  var fd = new FormData();
+  fd.append('firmware', file, file.name || 'torsher.bin');
+  fetch(API + '/api/ota?pwd=123321', { method:'POST', body: fd })
+    .then(function(r){ return r.json().catch(function(){ return { ok: r.ok }; }); })
+    .then(function(j){
+      statusEl.textContent = j.ok ? 'Готово, лампа перезагружается...' : 'Ошибка обновления (неверный файл или пароль)';
+      btn.disabled = false;
+    })
+    .catch(function(){
+      statusEl.textContent = 'Соединение прервано — похоже, лампа уже перезагружается с новой прошивкой';
+      btn.disabled = false;
+    });
+});
+
+function base36Padded(value, length){
+  var chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  var v = value, out = '';
+  for (var i = 0; i < length; i++) { var d = v % 36n; out = chars[Number(d)] + out; v /= 36n; }
+  return out;
+}
+function buildSetupUri(pairingCode, setupId, category){
+  var code = String(pairingCode).replace(/\D/g, '');
+  var value = 0n;
+  value |= BigInt(category & 0xff) << 31n;
+  value |= 1n << 28n;
+  value |= BigInt(parseInt(code, 10));
+  return 'X-HM://' + base36Padded(value, 9) + String(setupId).toUpperCase();
+}
+function formatPairingCode(code){
+  var c = String(code).replace(/\D/g, '').padStart(8, '0');
+  return c.slice(0, 3) + '-' + c.slice(3, 5) + '-' + c.slice(5, 8);
+}
+
+fetch(API + '/api/homekit').then(function(r){ return r.json(); }).then(function(hk){
+  document.getElementById('hkCode').textContent = formatPairingCode(hk.pairingCode);
+  var uri = buildSetupUri(hk.pairingCode, hk.setupId, hk.category);
+  document.getElementById('hkQr').src = 'https://api.qrserver.com/v1/create-qr-code/?size=200x200&margin=8&data=' + encodeURIComponent(uri);
+}).catch(function(){});
+
+refresh();
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>
+)HTMLPAGE";
+
+void webUiHome() {
+  String html = String(WEBUI_HTML_TEMPLATE);
+  html.replace("__API_PORT__", String(API_PORT));
+  webUi.send(200, "text/html", html);
+}
+
+// ------------------------------------------------------------------
 // Своя страница точки доступа "Torsher-Setup" для телефона, вместо
 // стандартной (и некрасивой) страницы HomeSpan — тёмная/янтарная, в стиле
 // самого приложения. Поднимаем Wi-Fi AP, DNS-редирект (чтобы телефон сам
@@ -629,6 +850,11 @@ void apSave() {
 // homeSpan.setApFunction ниже) — когда лампа не привязана ни к одной сети
 // (или долгое удержание кнопки 2, см. handleButtons).
 void customSetupAP() {
+  // Страница управления (порт 80) и страница точки доступа ниже (тоже порт
+  // 80) никогда не работают одновременно, но пока обе — просто C++ объекты,
+  // сокет на 80 порту реально занят только у той, что уже вызвала begin().
+  // Освобождаем порт перед тем, как точка доступа возьмёт его себе.
+  webUi.stop();
   WiFi.mode(WIFI_AP);
   WiFi.softAPConfig(AP_IP, AP_IP, IPAddress(255, 255, 255, 0));
   WiFi.softAP("Torsher-Setup", "torsher123");
@@ -714,6 +940,7 @@ void setup() {
   // Локальный веб-API для программы на компьютере + mDNS (torsher.local)
   if (MDNS.begin(MDNS_NAME)) {
     MDNS.addService("http", "tcp", API_PORT);
+    MDNS.addService("http", "tcp", 80);
     Serial.printf("[ЛАМПА] mDNS: %s.local\n", MDNS_NAME);
   } else {
     Serial.println("[ЛАМПА] mDNS не запустился");
@@ -728,6 +955,11 @@ void setup() {
   httpApi.on("/api/wifi/forget", HTTP_POST, apiWifiForget);
   httpApi.begin();
   Serial.printf("[ЛАМПА] локальный API на порту %d\n", API_PORT);
+
+  webUi.on("/", HTTP_GET, webUiHome);
+  webUi.onNotFound(webUiHome);
+  webUi.begin();
+  Serial.println("[ЛАМПА] страница управления: http://torsher.local (без программы)");
 
   offUdp.begin(OFF_UDP_PORT);
   Serial.printf("[ЛАМПА] быстрое выключение по UDP на порту %d\n", OFF_UDP_PORT);
@@ -748,12 +980,14 @@ unsigned long lastMdnsRefresh = 0;
 void loop() {
   homeSpan.poll();
   httpApi.handleClient();
+  webUi.handleClient();
   pollOffUdp();
 
   if (millis() - lastMdnsRefresh > 15000) {
     lastMdnsRefresh = millis();
     if (MDNS.begin(MDNS_NAME)) {
       MDNS.addService("http", "tcp", API_PORT);
+      MDNS.addService("http", "tcp", 80);
     }
   }
 }
