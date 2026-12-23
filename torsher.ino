@@ -70,7 +70,7 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.11.0";
+const char *FW_VERSION = "1.11.1";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
 const int   API_PORT   = 8080;          // сюда стучится программа на компьютере
 // Отдельный предельно быстрый способ выключить лампу — один UDP-пакет без
@@ -874,6 +874,11 @@ void customSetupAP() {
   while (true) {
     apDns.processNextRequest();
     apPage.handleClient();
+    homeSpan.poll();  // без этого сенсорные кнопки не работали, пока лампа
+                       // раздаёт "Torsher-Setup" — они обрабатываются внутри
+                       // TouchButton::loop() у HomeSpan-сервиса, а он
+                       // опрашивается только через homeSpan.poll(), которого
+                       // в этом отдельном цикле раньше не было вовсе
     delay(2);
   }
 }
