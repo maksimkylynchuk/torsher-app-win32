@@ -31,6 +31,10 @@
    - На Windows также работает http://torsher/ (без ".local") через
      NetBIOS — встроенный в Windows способ, надёжнее мало предсказуемого
      mDNS/.local и не требует установки Bonjour
+   - Журнал событий (Wi-Fi подключения/отключения с причиной, вход в
+     режим настройки, обновления прошивки) — хранится на флешке лампы
+     (переживает перезагрузку), смотреть: кнопка в веб-странице или
+     напрямую http://torsher.local:8080/api/log
 
   ОБНОВЛЕНИЕ ИЗ ИНТЕРНЕТА (без компьютера рядом с лампой):
    1. На компьютере меняешь FW_VERSION (например "1.1" -> "1.2"),
@@ -67,6 +71,63 @@
 #include <ESPmDNS.h>
 #include <WiFiUdp.h>
 #include <Update.h>
+#include <LittleFS.h>
+
+// ------------------------------------------------------------------
+// Журнал событий (Wi-Fi подключения/отключения с причиной, вход/выход из
+// режима настройки, обновления прошивки) — чтобы не гадать по рассказам
+// "вроде отключилась сама", а смотреть точное время и причину. Пишем в
+// файл на флешке (LittleFS), а не только в Serial — Serial никто не видит,
+// пока лампа висит на стене, а файл переживает и перезагрузки. Объём
+// небольшой (десятки строк в день), поэтому на износ флеш-памяти это не
+// влияет; размер файла ограничен — старое само обрезается.
+#define LOG_PATH "/log.txt"
+#define LOG_MAX_BYTES 20000
+#define LOG_TRIM_TO 10000
+
+void logTrimIfNeeded() {
+  File f = LittleFS.open(LOG_PATH, "r");
+  if (!f) return;
+  size_t sz = f.size();
+  if (sz <= LOG_MAX_BYTES) { f.close(); return; }
+  f.seek(sz - LOG_TRIM_TO);
+  String tail = f.readString();
+  f.close();
+  int nl = tail.indexOf('\n');                 // не обрезаем строку посередине
+  if (nl >= 0) tail = tail.substring(nl + 1);
+  File out = LittleFS.open(LOG_PATH, "w");
+  if (out) { out.print(tail); out.close(); }
+}
+
+void logEvent(const String &msg) {
+  char buf[24];
+  unsigned long s = millis() / 1000;
+  snprintf(buf, sizeof(buf), "[%lu:%02lu:%02lu] ", s / 3600, (s / 60) % 60, s % 60);
+  Serial.println(String(buf) + msg);
+  File f = LittleFS.open(LOG_PATH, "a");
+  if (!f) return;
+  f.println(String(buf) + msg);
+  f.close();
+  logTrimIfNeeded();
+}
+
+// Числовые коды причин отключения Wi-Fi у ESP32 малопонятны сами по себе —
+// переводим самые частые в обычный текст (список не полный, остальные коды
+// выводим как есть числом, чтобы не терять информацию).
+String wifiDisconnectReasonText(uint8_t reason) {
+  switch (reason) {
+    case 2: return "неверный пароль/аутентификация";
+    case 3: return "роутер разорвал соединение";
+    case 4: return "слишком много устройств / роутер отклонил";
+    case 8: return "лампа сама отключилась";
+    case 15: return "таймаут 4-way handshake (похоже на неверный пароль)";
+    case 200: return "сеть не найдена (роутер выключен/вне зоны)";
+    case 201: return "сеть не найдена (роутер выключен/вне зоны)";
+    case 202: return "таймаут аутентификации";
+    case 203: return "не удалось связаться с роутером";
+    default: return "код " + String(reason);
+  }
+}
 
 // ====== РЕЖИМ ======
 // 1 = ТЕСТ на умной ленте WS2815, 0 = ЛАМПА (два AO3400)
@@ -79,7 +140,7 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.17.0";
+const char *FW_VERSION = "1.18.0";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
 const int   API_PORT   = 8080;          // сюда стучится программа на компьютере
 // Отдельный предельно быстрый способ выключить лампу — один UDP-пакет без
@@ -517,8 +578,8 @@ void apiOtaUpload() {
   HTTPUpload &upload = httpApi.upload();
   if (upload.status == UPLOAD_FILE_START) {
     g_otaAuthOk = (httpApi.arg("pwd") == String(OTA_PASSWORD));
-    if (!g_otaAuthOk) { Serial.println("[ОБНОВЛЕНИЕ] неверный пароль, отклонено"); return; }
-    Serial.printf("[ОБНОВЛЕНИЕ] заливка файла: %s\n", upload.filename.c_str());
+    if (!g_otaAuthOk) { logEvent("Обновление: неверный пароль, отклонено"); return; }
+    logEvent("Обновление: начата заливка файла " + upload.filename);
     if (!Update.begin(UPDATE_SIZE_UNKNOWN)) Update.printError(Serial);
   } else if (upload.status == UPLOAD_FILE_WRITE) {
     if (!g_otaAuthOk) return;
@@ -530,8 +591,8 @@ void apiOtaUpload() {
     yield();
   } else if (upload.status == UPLOAD_FILE_END) {
     if (!g_otaAuthOk) return;
-    if (Update.end(true)) Serial.printf("[ОБНОВЛЕНИЕ] успешно, %u байт\n", upload.totalSize);
-    else Update.printError(Serial);
+    if (Update.end(true)) logEvent("Обновление: успешно, " + String(upload.totalSize) + " байт");
+    else logEvent("Обновление: ошибка записи");
   }
 }
 
@@ -665,6 +726,13 @@ p.note{font-size:12px;color:var(--muted);line-height:1.5;margin:0}
   </div>
 
   <div class="card">
+    <h2>Журнал событий</h2>
+    <p class="note" style="margin-bottom:10px">Время (часы:минуты:секунды с момента включения), подключения/отключения Wi-Fi с причиной, заход в режим настройки, обновления прошивки.</p>
+    <button class="btn" id="logLoadBtn" style="margin-top:0">Показать журнал</button>
+    <pre id="logBox" style="display:none;white-space:pre-wrap;font-size:12px;line-height:1.5;max-height:260px;overflow:auto;margin-top:10px;background:var(--tile);border-radius:10px;padding:10px"></pre>
+  </div>
+
+  <div class="card">
     <h2>Добавить в Apple «Дом»</h2>
     <img class="qr" id="hkQr" alt="QR-код HomeKit">
     <div class="code" id="hkCode">—</div>
@@ -763,6 +831,20 @@ document.getElementById('wifiForgetBtn').addEventListener('click', function(){
     .catch(function(){
       statusEl.textContent = 'Готово — лампа перезагружается. Подключись к сети «Torsher-Setup» (пароль torsher123) и открой http://192.168.4.1, чтобы ввести новый Wi-Fi.';
     });
+});
+
+document.getElementById('logLoadBtn').addEventListener('click', function(){
+  var box = document.getElementById('logBox');
+  this.textContent = 'Загружаю...';
+  fetch(API + '/api/log')
+    .then(function(r){ return r.text(); })
+    .then(function(text){
+      box.textContent = text;
+      box.style.display = 'block';
+      box.scrollTop = box.scrollHeight;
+      document.getElementById('logLoadBtn').textContent = 'Обновить журнал';
+    })
+    .catch(function(){ document.getElementById('logLoadBtn').textContent = 'Не удалось загрузить, попробуй ещё раз'; });
 });
 
 function base36Padded(value, length){
@@ -922,7 +1004,7 @@ void apSave() {
     "</div></body></html>";
   apPage.send(200, "text/html", html);
   if (ssid.length()) {
-    Serial.printf("[НАСТРОЙКА] сохраняю сеть \"%s\"\n", ssid.c_str());
+    logEvent("Настройка: получена новая сеть \"" + ssid + "\", перезагрузка");
     delay(300);
     homeSpan.setWifiCredentials(ssid.c_str(), pwd.c_str());
     delay(300);
@@ -934,6 +1016,7 @@ void apSave() {
 // homeSpan.setApFunction ниже) — когда лампа не привязана ни к одной сети
 // (или долгое удержание кнопки 2, см. handleButtons).
 void customSetupAP() {
+  logEvent("Режим настройки: поднимаю точку доступа Torsher-Setup");
   // Страница управления (порт 80) и страница точки доступа ниже (тоже порт
   // 80) никогда не работают одновременно, но пока обе — просто C++ объекты,
   // сокет на 80 порту реально занят только у той, что уже вызвала begin().
@@ -983,6 +1066,16 @@ void wifiBegin(const char *ssid, const char *pwd) {
 
 void setup() {
   Serial.begin(115200);
+  LittleFS.begin(true);   // true = отформатировать, если файловой системы ещё нет
+  logEvent("--- Включение / перезагрузка лампы, прошивка " + String(FW_VERSION) + " ---");
+
+  WiFi.onEvent([](WiFiEvent_t event, WiFiEventInfo_t info) {
+    if (event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED) {
+      logEvent("Wi-Fi: отключение (" + wifiDisconnectReasonText(info.wifi_sta_disconnected.reason) + ")");
+    } else if (event == ARDUINO_EVENT_WIFI_STA_GOT_IP) {
+      logEvent("Wi-Fi: подключено, IP " + WiFi.localIP().toString());
+    }
+  });
   pinMode(8, OUTPUT);
   digitalWrite(8, HIGH);   // синий светодиод на плате — постоянно выключен
   homeSpan.setWifiBegin(wifiBegin);
@@ -1052,6 +1145,13 @@ void setup() {
   g_lamp = lamp;
 
   // mDNS и его http-службы уже подняты выше, до homeSpan.begin() — см. комментарий там.
+  httpApi.on("/api/log", HTTP_GET, []() {
+    apiCors();
+    File f = LittleFS.open(LOG_PATH, "r");
+    if (!f) { httpApi.send(200, "text/plain; charset=utf-8", "(журнал пока пуст)"); return; }
+    httpApi.streamFile(f, "text/plain; charset=utf-8");
+    f.close();
+  });
   httpApi.on("/api/status", HTTP_GET, apiStatus);
   httpApi.on("/api/set", HTTP_POST, apiSet);
   httpApi.on("/api/set", HTTP_OPTIONS, apiOptions);
@@ -1122,7 +1222,7 @@ void loop() {
     if (!wifiDisconnectedSince) {
       wifiDisconnectedSince = millis();
     } else if (millis() - wifiDisconnectedSince > WIFI_RETRY_MS) {
-      Serial.println("[WIFI] после перезагрузки долго нет соединения (похоже, неверный пароль) — снова поднимаю Torsher-Setup");
+      logEvent("Wi-Fi: после перезагрузки 45с нет соединения — похоже на неверный пароль, возврат в Torsher-Setup");
       wifiDisconnectedSince = 0;
       homeSpan.processSerialCommand("A");   // блокирует loop() внутри customSetupAP() до перезагрузки
     }
