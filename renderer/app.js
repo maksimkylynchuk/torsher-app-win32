@@ -85,7 +85,7 @@ function render() {
   const brInput = el('br'), tpInput = el('tp');
 
   icon.classList.toggle('on', state.online && state.on);
-  stroke.setAttribute('stroke', state.online ? '#F5D547' : '#8D8D93');
+  stroke.setAttribute('fill', state.online ? '#F5D547' : '#8D8D93');
   dot.classList.toggle('online', state.online);
   dot.setAttribute('aria-label', state.online ? 'В сети' : 'Не в сети');
   dot.title = state.online ? 'В сети' : 'Не в сети';
