@@ -80,10 +80,20 @@ a, button { font-family: inherit; }
 .icon-circle {
   width: 44px; height: 44px; border-radius: 22px; box-sizing: border-box;
   background: var(--card); display: flex; align-items: center; justify-content: center;
-  border: 2px solid var(--line); flex-shrink: 0;
-  -webkit-app-region: no-drag;
+  border: 2px solid var(--line); flex-shrink: 0; position: relative;
+  -webkit-app-region: no-drag; cursor: pointer; padding: 0; color: var(--text);
 }
 .icon-circle.on { border-color: var(--accent); }
+.icon-circle:hover { background: #26262a; }
+/* Пока курсор не над кружком — видна лампочка; навёл мышь — она сменяется
+   на шестерёнку настроек (сами иконки лежат друг на друге абсолютно). */
+.icon-circle .icon-lamp, .icon-circle .icon-gear {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  transition: opacity .12s;
+}
+.icon-circle .icon-gear { opacity: 0; }
+.icon-circle:hover .icon-lamp { opacity: 0; }
+.icon-circle:hover .icon-gear { opacity: 1; }
 .name-row { display: flex; flex-direction: column; gap: 2px; flex-grow: 1; }
 .name { font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
 .dot { width: 10px; height: 10px; border-radius: 5px; flex-shrink: 0; background: var(--offline); }

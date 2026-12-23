@@ -197,7 +197,7 @@ el('tp').addEventListener('input', (e) => {
   queueSet({ kelvin: state.kelvin });
 });
 
-el('openDevice').addEventListener('click', () => {
+el('lampIcon').addEventListener('click', () => {
   el('view-main').classList.add('hidden');
   el('view-device').classList.remove('hidden');
   refreshDeviceScreen();
