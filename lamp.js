@@ -146,11 +146,22 @@ async function scanSubnetForLamp() {
 // единственный реальный способ найти лампу (скан) молча пропускался из-за
 // кулдауна, и получалось "лампа не в сети", хотя лампа была на связи.
 async function* candidateHosts({ forceScan = false } = {}) {
+  const seen = new Set();
+  // Последний рабочий IP — пробуем ПЕРВЫМ. В обычном случае (лампа не
+  // меняла адрес) именно он сразу и сработает, без единого обращения к
+  // mDNS. Раньше первым пунктом всегда был resolveConfiguredHost() — то
+  // есть mDNS-резолв "torsher.local" ждали (до 1.2с) ПЕРЕД тем, как вообще
+  // попробовать уже известный рабочий IP, а если mDNS не отвечал (так и
+  // было на этой сети), шли пробовать ещё и host напрямую через системный
+  // DNS, который для ".local" без Bonjour может повиснуть на несколько
+  // секунд — и так на КАЖДОЕ действие в программе, хотя в браузере
+  // ("torsher" напрямую или по IP) всё было мгновенно. Теперь mDNS и имя
+  // хоста — это просто резерв на случай, если последний IP не ответил.
+  const lastIp = store.get('lampLastIp', null);
+  if (lastIp && !seen.has(lastIp)) { seen.add(lastIp); yield lastIp; }
   const host = lampHost();
   const resolved = await resolveConfiguredHost();
-  const lastIp = store.get('lampLastIp', null);
-  const seen = new Set();
-  for (const h of [resolved, host, lastIp]) {
+  for (const h of [resolved, host]) {
     if (h && !seen.has(h)) { seen.add(h); yield h; }
   }
   const now = Date.now();
