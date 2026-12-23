@@ -145,8 +145,12 @@ function resizeToContent(height) {
 // и убрать разделители между пунктами, а именно это и нужно (чтобы выглядело
 // как в Telegram: один тёмный блок, пункты вплотную, подсвечивается только
 // пункт под курсором, без линий-разделителей).
-const TRAY_MENU_W = 290; // самый длинный пункт — "Проверить обновление программы" (~263px) + отступы
-const TRAY_MENU_H = 152;
+// Пункт "Проверить обновление программы" убран (индикатор прогресса для него
+// был только в самой программе, а тут — ничего не видно, что он делает) —
+// теперь самый длинный пункт это "Выключить лампу" (~130px), и пунктов 3,
+// а не 4: ширина и высота окошка меню уменьшены вслед за этим.
+const TRAY_MENU_W = 200;
+const TRAY_MENU_H = 116;
 let trayMenuWin = null;
 
 function createTrayMenuWindow() {
@@ -400,8 +404,6 @@ ipcMain.handle('traymenu:action', (e, name) => {
     // при быстром клацании оптимистичное значение могло остаться неверным.
     lastStatus = { ...(lastStatus || {}), online: true, on: next };
     lamp.setState({ on: next }).catch(() => {}).finally(() => refreshStatus());
-  } else if (name === 'checkUpdate') {
-    checkForAppUpdate(true);
   } else if (name === 'quit') {
     app.quit();
   }
