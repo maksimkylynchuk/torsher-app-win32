@@ -110,6 +110,10 @@ function toggleWindow() {
   positionWindowBottomRight(bounds);
   win.show();
   win.focus();
+  // Окно могли открыть спустя какое-то время после того, как статус поменяли
+  // из браузера (torsher.local) — не ждём следующего обычного опроса,
+  // сверяем реальное состояние лампы сразу же, пока окно показывается.
+  refreshStatus();
 }
 
 // Контент меняет высоту (главный экран / экран настроек, развёрнутые блоки),
@@ -272,7 +276,10 @@ async function refreshStatus() {
 
 function startPolling() {
   refreshStatus();
-  pollTimer = setInterval(refreshStatus, 4000);
+  // Раз в секунду, а не раз в 4 — чтобы изменения, сделанные из браузера
+  // (torsher.local) пока программа открыта, подхватывались в программе
+  // почти сразу, а не с заметной задержкой.
+  pollTimer = setInterval(refreshStatus, 1000);
 }
 
 app.whenReady().then(() => {
