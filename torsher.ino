@@ -79,7 +79,7 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.14.0";
+const char *FW_VERSION = "1.15.0";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
 const int   API_PORT   = 8080;          // сюда стучится программа на компьютере
 // Отдельный предельно быстрый способ выключить лампу — один UDP-пакет без
@@ -991,6 +991,23 @@ void setup() {
   homeSpan.setApFunction(customSetupAP);                       // своя страница вместо стандартной HomeSpan
   homeSpan.enableOTA(OTA_PASSWORD);                            // прошивка по Wi-Fi из Arduino IDE
   homeSpan.setSketchVersion(FW_VERSION);
+
+  // ВАЖНО: своё mDNS (torsher.local + доп. http-сервисы) нужно поднимать
+  // ДО homeSpan.begin() — так рекомендует сам HomeSpan: если он обнаруживает
+  // уже запущенный mDNS, то добавляет свою HAP-службу (для сопряжения с
+  // Apple «Дом») поверх неё, с тем же именем хоста. Раньше это делалось
+  // ПОСЛЕ homeSpan.begin() — то есть mDNS с именем "torsher" запускался уже
+  // ПОВТОРНО поверх того, что HomeSpan успел поднять сам под своё имя, и
+  // ломал/подменял то, что телефон видит при сопряжении — отсюда и ошибка
+  // "Не удается добавить аксессуар" (-6756), не зависящая от QR/кода вручную.
+  if (MDNS.begin(MDNS_NAME)) {
+    MDNS.addService("http", "tcp", API_PORT);
+    MDNS.addService("http", "tcp", 80);
+    Serial.printf("[ЛАМПА] mDNS: %s.local\n", MDNS_NAME);
+  } else {
+    Serial.println("[ЛАМПА] mDNS не запустился");
+  }
+
   homeSpan.begin(Category::Lighting, "Floor Lamp");
 
   // Фиксированные код пары и Setup ID — см. комментарий у HK_PAIRING_CODE
@@ -1026,14 +1043,7 @@ void setup() {
 
   g_lamp = lamp;
 
-  // Локальный веб-API для программы на компьютере + mDNS (torsher.local)
-  if (MDNS.begin(MDNS_NAME)) {
-    MDNS.addService("http", "tcp", API_PORT);
-    MDNS.addService("http", "tcp", 80);
-    Serial.printf("[ЛАМПА] mDNS: %s.local\n", MDNS_NAME);
-  } else {
-    Serial.println("[ЛАМПА] mDNS не запустился");
-  }
+  // mDNS и его http-службы уже подняты выше, до homeSpan.begin() — см. комментарий там.
   httpApi.on("/api/status", HTTP_GET, apiStatus);
   httpApi.on("/api/set", HTTP_POST, apiSet);
   httpApi.on("/api/set", HTTP_OPTIONS, apiOptions);
@@ -1059,15 +1069,13 @@ void setup() {
   Serial.printf("[ЛАМПА] прошивка версии %s\n", FW_VERSION);
 }
 
-// HomeSpan сам активно использует mDNS для анонса HomeKit-аксессуара, и
-// работает с ним в своём собственном цикле (homeSpan.poll()) — есть шанс,
-// что он время от времени переустанавливает mDNS-имя устройства под себя,
-// из-за чего наше "torsher" могло "слетать" почти сразу после того, как мы
-// один раз выставили его в setup(). Поэтому не полагаемся на один
-// однократный вызов при старте, а подтверждаем своё mDNS-имя регулярно —
-// MDNS.begin()/addService() безопасно вызывать повторно (не делают ничего
-// плохого, если имя и так уже наше).
-unsigned long lastMdnsRefresh = 0;
+// (Было предположение, что HomeSpan время от времени "перехватывает" mDNS
+// под себя, и из-за этого раньше тут стоял периодический повторный
+// MDNS.begin() каждые 15 сек. На деле всё было наоборот: именно повторный
+// begin() поверх уже работающего mDNS ломал HomeKit-сопряжение — см.
+// комментарий у MDNS.begin() в setup(). Правильно — поднять mDNS один раз,
+// ДО homeSpan.begin(), и после этого его не трогать; HomeSpan сам
+// переанонсирует свою службу на уровне ниже, без полного begin().)
 
 // Если после перезагрузки лампа так и не смогла подключиться к сохранённой
 // сети (например, в captive-портале ввели неверный пароль) — Wi-Fi-модуль
@@ -1101,11 +1109,9 @@ void loop() {
     wifiDisconnectedSince = 0;
   }
 
-  if (millis() - lastMdnsRefresh > 15000) {
-    lastMdnsRefresh = millis();
-    if (MDNS.begin(MDNS_NAME)) {
-      MDNS.addService("http", "tcp", API_PORT);
-      MDNS.addService("http", "tcp", 80);
-    }
-  }
+  // Периодического MDNS.begin() здесь больше нет: повторный begin() поверх
+  // уже работающего mDNS — ровно то, что ломало сопряжение с HomeKit (см.
+  // комментарий в setup()); он к тому же ничего не делал полезного — после
+  // первого успешного begin() второй всегда возвращал false и ничего не
+  // переанонсировал, то есть был мёртвым кодом.
 }
