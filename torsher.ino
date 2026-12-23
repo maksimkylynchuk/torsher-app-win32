@@ -140,7 +140,7 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.18.0";
+const char *FW_VERSION = "1.19.0";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
 const int   API_PORT   = 8080;          // сюда стучится программа на компьютере
 // Отдельный предельно быстрый способ выключить лампу — один UDP-пакет без
@@ -377,7 +377,7 @@ struct Lamp : Service::LightBulb {
     // Обе кнопки 10 сек — сброс привязки к «Дому»
     if (t1 && t2) {
       if (!bothSince) bothSince = now;
-      if (now - bothSince > RESET_HOLD_MS) { homeSpan.processSerialCommand("U"); bothSince = 0; }
+      if (now - bothSince > RESET_HOLD_MS) { logEvent("Кнопки: удержание обеих 10с — отвязка от «Дома»"); homeSpan.processSerialCommand("U"); bothSince = 0; }
       b1.longFired = b2.longFired = true;
       b1.extraFired = b2.extraFired = true;
     } else bothSince = 0;
@@ -404,6 +404,7 @@ struct Lamp : Service::LightBulb {
     if (t2 && !b2.down) { b2.down = true; b2.downAt = now; b2.longFired = false; }
     if (t2 && b2.down && !b2.longFired && !t1 && now - b2.downAt > RESET_HOLD_MS) {
       b2.longFired = true;
+      logEvent("Кнопка 2: удержание 10с — переход в Torsher-Setup");
       homeSpan.processSerialCommand("A");
     }
     if (!t2 && b2.down) {
@@ -515,8 +516,19 @@ void apiCors() {
   httpApi.sendHeader("Access-Control-Allow-Origin", "*");
 }
 
+// Программа на ПК опрашивает /api/status раз в секунду — логировать КАЖДЫЙ
+// такой запрос было бы бессмысленным спамом в журнал. Вместо этого
+// отмечаем только "новое" обращение: когда с прошлой отметки прошло больше
+// пары минут (то есть программу открыли/компьютер проснулся заново), а не
+// каждый обычный опрос по таймеру.
+unsigned long g_lastApiLogMs = 0;
+
 void apiStatus() {
   apiCors();
+  if (millis() - g_lastApiLogMs > 120000) {
+    g_lastApiLogMs = millis();
+    logEvent("API: обращение с ПК (" + httpApi.client().remoteIP().toString() + ")");
+  }
   if (!g_lamp) { httpApi.send(503, "application/json", "{\"error\":\"not ready\"}"); return; }
   String json = "{\"on\":" + String(g_lamp->power->getVal() ? "true" : "false") +
                 ",\"bright\":" + String(g_lamp->level->getVal()) +
@@ -620,7 +632,7 @@ void apiOptions() {
 void apiWifiForget() {
   apiCors();
   httpApi.send(200, "application/json", "{\"ok\":true}");
-  Serial.println("[WiFi] запрос на смену сети от программы");
+  logEvent("Wi-Fi: запрос на смену сети (" + httpApi.client().remoteIP().toString() + ") — переход в Torsher-Setup");
   delay(200);
   homeSpan.processSerialCommand("A");
 }
@@ -880,6 +892,7 @@ setInterval(refresh, 5000);
 )HTMLPAGE";
 
 void webUiHome() {
+  logEvent("Веб-интерфейс: открыта страница управления (" + webUi.client().remoteIP().toString() + ")");
   String html = String(WEBUI_HTML_TEMPLATE);
   html.replace("__API_PORT__", String(API_PORT));
   webUi.send(200, "text/html", html);
@@ -1109,6 +1122,9 @@ void setup() {
   // "Не удается добавить аксессуар" (-6756), не исчезавшая ни от сброса
   // привязки, ни от переустановки mDNS. Отдаём HomeKit отдельный порт.
   homeSpan.setPortNum(1201);
+  homeSpan.setPairCallback([](boolean status) {
+    logEvent(status ? "HomeKit: лампа привязана к «Дому»" : "HomeKit: лампа отвязана от «Дома»");
+  });
   homeSpan.begin(Category::Lighting, "Floor Lamp");
 
   // Фиксированные код пары и Setup ID — см. комментарий у HK_PAIRING_CODE
