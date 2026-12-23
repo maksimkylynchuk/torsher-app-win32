@@ -233,6 +233,8 @@ input[type=range]:disabled::-moz-range-thumb { background: var(--muted); }
    красится в --card, чтобы не сливаться с фоном строки. */
 .btn-wide.pill { background: var(--card); color: var(--text); flex-shrink: 0; width: auto; }
 .btn-wide.pill:hover { background: #1c1c1f; }
+.btn-wide.pill:disabled, .btn-sq:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn-wide.pill:disabled:hover, .btn-sq:disabled:hover { background: var(--card); }
 .btn-wide.pill.progress { background: linear-gradient(to right, var(--accent) var(--p, 0%), var(--card) var(--p, 0%)); }
 
 /* Маленькая квадратная кнопка — ручная заливка файла прошивки. Во время

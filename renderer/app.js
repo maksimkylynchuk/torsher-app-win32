@@ -95,6 +95,13 @@ function render() {
   powerBtn.classList.remove('on', 'off', 'offline');
   brInput.disabled = tpInput.disabled = !state.online;
 
+  // Лампа офлайн — заливать на неё прошивку (с GitHub или вручную файлом)
+  // или даже проверять обновление бессмысленно: всё равно упрётся в
+  // connect timeout, а до этого успевает мигнуть "скачивается 1%" —
+  // выглядит как баг. Поэтому обе кнопки просто неактивны, пока нет связи.
+  const fwGithubBtn = el('fwGithubBtn'), fwUploadBtnEl = el('fwUploadBtn');
+  if (!fwBusy) { fwGithubBtn.disabled = fwUploadBtnEl.disabled = !state.online; }
+
   if (!state.online) {
     powerBtn.classList.add('offline');
     powerBtn.disabled = true;
@@ -339,7 +346,7 @@ window.lampApi.onOtaStage(({ stage, percent } = {}) => {
 });
 
 el('fwGithubBtn').addEventListener('click', async () => {
-  if (fwBusy) return;
+  if (fwBusy || !state.online) return;
   fwBusy = true;
   fwActiveBtn = el('fwGithubBtn');
   setFwStatus('');
@@ -366,7 +373,7 @@ el('fwGithubBtn').addEventListener('click', async () => {
 const fwUploadIconHtml = el('fwUploadBtn').innerHTML;
 
 el('fwUploadBtn').addEventListener('click', async () => {
-  if (fwBusy) return;
+  if (fwBusy || !state.online) return;
   fwBusy = true;
   fwActiveBtn = el('fwUploadBtn');
   fwActiveBtn.classList.add('busy');
