@@ -163,9 +163,12 @@ async function flushPendingSet() {
   }
 }
 
+let onGuardUntil = 0; // пока не истекло — не даём опросу статуса перетирать state.on
+
 el('powerBtn').addEventListener('click', () => {
   if (!state.online) return;
   state.on = !state.on;
+  onGuardUntil = Date.now() + 1500; // см. onStatus ниже: та же причина мигания, что и у ползунка
   render();
   queueSet({ on: state.on });
 });
@@ -536,7 +539,12 @@ async function loadDeviceHomeKitQr() {
 window.lampApi.onStatus((status) => {
   if (status) {
     state.online = true;
-    state.on = status.on;
+    // Быстрые два клика вкл/выкл: опрос статуса идёт раз в секунду и может
+    // вернуть ещё не применившееся на лампе значение — кнопка из-за этого
+    // мигала (жёлтая-серая-жёлтая) при частых нажатиях. Как и с ползунком,
+    // короткое время после клика не даём серверному значению перетирать то,
+    // что только что нажали сами, пока лампа не подтвердит именно его.
+    if (Date.now() > onGuardUntil || status.on === state.on) state.on = status.on;
     state.bright = status.bright;
     state.kelvin = status.kelvin || state.kelvin;
     state.fw = status.fw || state.fw;
