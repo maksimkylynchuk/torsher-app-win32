@@ -479,14 +479,29 @@ async function runSetup1({ fresh = false } = {}) {
   stopSetupPoll();
   if (fresh) await window.lampApi.wifiResetSearch();
 
+  // Раньше при отсутствии Wi-Fi адаптера мастер переключался на отдельный
+  // экран "Настройка с телефона" (showHelp) — а проверка hasAdapter() иногда
+  // ошибочно решала, что адаптера нет (например, пока Windows как раз
+  // переключает сеть), и экран "Ищем лампу рядом" подменялся инструкцией
+  // прямо посреди работающего мастера, да ещё и накладывался на него. Теперь
+  // при любой проблеме с адаптером просто пишем об этом тут же, под
+  // спиннером, и продолжаем пробовать — без переключения экрана.
   const hasAdapter = await window.lampApi.wifiHasAdapter();
-  if (!hasAdapter) { showHelp('network'); return; }
+  if (!hasAdapter) {
+    el('s1Sub').innerHTML = 'Включи торшер и подожди подключения.<br>' +
+      '<span style="opacity:.6">не найден Wi-Fi адаптер компьютера</span>';
+  }
 
   const tryOnce = async () => {
     try {
       const r = await window.lampApi.wifiStartSearch();
       if (r.ok) { setSetup1Found(true); return; }
-      if (r.reason === 'no-adapter') { showHelp('network'); return; }
+      if (r.reason === 'no-adapter') {
+        el('s1Sub').innerHTML = 'Включи торшер и подожди подключения.<br>' +
+          '<span style="opacity:.6">не найден Wi-Fi адаптер компьютера</span>';
+        setupPollTimer = setTimeout(tryOnce, 3000);
+        return;
+      }
       // Было видно только вечный спиннер "Ищем лампу рядом" без единой зацепки,
       // на чём именно застряло — reason/error из startSearch() теперь выводится
       // прямо под спиннером, чтобы было понятно, где конкретно затык (не нашли
