@@ -160,8 +160,14 @@ input[type=range]::-moz-range-progress { height: 8px; border-radius: 4px; backgr
 input[type=range]::-webkit-slider-thumb {
   -webkit-appearance: none; appearance: none; width: 18px; height: 18px; margin-top: -5px;
   border-radius: 50%; border: none; background: var(--text);
+  /* Только сам кружок должен быть выше точек-ориентиров на шкале теплоты —
+     вся ДОРОЖКА (не кружок) не должна подниматься вместе с ним, иначе она
+     целиком перекрашивает собой точки по всей длине (см. комментарий у
+     .kelvin-wrap input ниже: именно так и было, когда z-index стоял на
+     всём <input>, а не только на кружке). */
+  position: relative; z-index: 2;
 }
-input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; border: none; background: var(--text); }
+input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; border: none; background: var(--text); position: relative; z-index: 2; }
 input[type=range]:disabled { cursor: not-allowed; }
 
 /* Было жёлто-оранжевое в синее — а шкала 2700..6500K вся тёплая, от
@@ -179,17 +185,17 @@ input[type=range]:disabled::-webkit-slider-thumb { background: var(--muted); }
 input[type=range]:disabled::-moz-range-thumb { background: var(--muted); }
 
 .kelvin-wrap { position: relative; height: 32px; }
-/* #kelvinDots идёт в разметке ПОСЛЕ #tp — без явного z-index маленькие
-   точки-ориентиры рисовались бы поверх кружка-ползунка (позже в DOM —
-   позже и в стопке отрисовки). Поднимаем сам ползунок выше: он должен
-   быть виден поверх точек, а не под ними. */
-.kelvin-wrap input[type=range] { position: relative; z-index: 2; }
-/* ВАЖНО: position тут не на #kelvinDots (это ломает позиционирование точек —
-   #kelvinDots сам по себе пустой блок без размеров сразу ПОСЛЕ инпута в
-   потоке, и если сделать его позиционированным, точки начинают отсчитываться
-   от НЕГО, а не от всей .kelvin-wrap, и визуально "проваливаются" вниз под
-   трек). z-index ставим прямо на сами точки — .kelvin-dot уже absolute и
-   не создаёт этой проблемы, им просто нужен более высокий слой, чем у трека. */
+/* #kelvinDots идёт в разметке ПОСЛЕ #tp, поэтому без явного управления слоями
+   точки-ориентиры рисовались бы поверх кружка-ползунка (позже в DOM — позже
+   и в стопке отрисовки). Поднимать нужно только сам кружок (сделано у
+   ::-webkit-slider-thumb/::-moz-range-thumb выше), а не весь <input> целиком —
+   дорожка непрозрачная, и, если поднять весь инпут, она перекрывает собой
+   точки по всей длине шкалы, а не только там, где кружок (так и было).
+   position на #kelvinDots тоже НЕ ставим: он сам по себе пустой блок без
+   размеров сразу после инпута в потоке — если его сделать позиционированным,
+   точки (у них position:absolute) начинают отсчитываться от НЕГО, а не от
+   всей .kelvin-wrap, и проваливаются вниз под трек. Поэтому z-index стоит
+   прямо на самих точках ниже. */
 .kelvin-dot { position: absolute; top: 13px; width: 6px; height: 6px; border-radius: 3px; transform: translateX(-50%); pointer-events: none; z-index: 1; }
 .kelvin-labels { position: relative; height: 24px; }
 /* Чёрточка и подпись больше не сидят в общей группе с кастомным отступом —
