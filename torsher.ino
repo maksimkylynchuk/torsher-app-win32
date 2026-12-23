@@ -1014,7 +1014,7 @@ void setup() {
   // настоящий HomeKit-сервер, а на нашу HTML-страницу — отсюда и ошибка
   // "Не удается добавить аксессуар" (-6756), не исчезавшая ни от сброса
   // привязки, ни от переустановки mDNS. Отдаём HomeKit отдельный порт.
-  homeSpan.setPort(1201);
+  homeSpan.setPortNum(1201);
   homeSpan.begin(Category::Lighting, "Floor Lamp");
 
   // Фиксированные код пары и Setup ID — см. комментарий у HK_PAIRING_CODE
