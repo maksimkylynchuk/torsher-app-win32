@@ -140,7 +140,7 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.21.0";
+const char *FW_VERSION = "1.21.1";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
 const int   API_PORT   = 8080;          // сюда стучится программа на компьютере
 // Отдельный предельно быстрый способ выключить лампу — один UDP-пакет без
@@ -698,6 +698,9 @@ h2{font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;le
 .btn:disabled{opacity:.5;cursor:default}
 input[type=file]{width:100%;color:var(--muted);font-size:13px}
 .status-line{font-size:12px;color:var(--muted);margin-top:8px;min-height:16px}
+.log-grid{display:none;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;max-height:260px;overflow:auto;margin-top:10px}
+.log-tile{background:var(--tile);border-radius:10px;padding:8px 10px;font-size:12px;line-height:1.4;word-break:break-word}
+.log-tile .t{display:block;color:var(--muted);font-size:11px;margin-bottom:3px}
 .code{font-family:'SF Mono',Consolas,monospace;font-size:22px;font-weight:700;letter-spacing:.06em;text-align:center;margin:4px 0 12px;color:var(--accent)}
 .qr{display:block;margin:0 auto 12px;width:160px;height:160px;border-radius:12px;background:#fff;padding:8px}
 p.note{font-size:12px;color:var(--muted);line-height:1.5;margin:0}
@@ -753,7 +756,7 @@ p.note{font-size:12px;color:var(--muted);line-height:1.5;margin:0}
     <h2>Журнал событий</h2>
     <p class="note" style="margin-bottom:10px">Время (часы:минуты:секунды с момента включения), подключения/отключения Wi-Fi с причиной, заход в режим настройки, обновления прошивки.</p>
     <button class="btn" id="logLoadBtn" style="margin-top:0">Показать журнал</button>
-    <pre id="logBox" style="display:none;white-space:pre-wrap;font-size:12px;line-height:1.5;max-height:260px;overflow:auto;margin-top:10px;background:var(--tile);border-radius:10px;padding:10px"></pre>
+    <div id="logBox" class="log-grid"></div>
   </div>
 
   <div class="card">
@@ -858,14 +861,23 @@ document.getElementById('wifiForgetBtn').addEventListener('click', function(){
     });
 });
 
+function escapeHtml(s){
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
 document.getElementById('logLoadBtn').addEventListener('click', function(){
   var box = document.getElementById('logBox');
   this.textContent = 'Загружаю...';
   fetch(API + '/api/log')
     .then(function(r){ return r.text(); })
     .then(function(text){
-      box.textContent = text;
-      box.style.display = 'block';
+      var lines = text.split('\n').filter(function(l){ return l.trim().length; });
+      box.innerHTML = lines.map(function(line){
+        var m = line.match(/^\[([^\]]+)\]\s*(.*)$/);
+        var time = m ? m[1] : '';
+        var msg = escapeHtml(m ? m[2] : line);
+        return '<div class="log-tile">' + (time ? '<span class="t">' + escapeHtml(time) + '</span>' : '') + msg + '</div>';
+      }).join('');
+      box.style.display = 'grid';
       box.scrollTop = box.scrollHeight;
       document.getElementById('logLoadBtn').textContent = 'Обновить журнал';
     })
