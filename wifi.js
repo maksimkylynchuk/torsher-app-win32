@@ -149,6 +149,17 @@ function profileXml(ssid, password) {
 </WLANProfile>`;
 }
 
+// Берём короткое пояснение из настоящего вывода netsh (stderr обычно
+// информативнее stdout), чтобы в экране диагностики было видно НАСТОЯЩУЮ
+// причину ("служба занята", "профиль уже существует" и т.п.), а не только
+// наш общий перевод "не удалось". Вывод netsh иногда приходит в кириллице
+// не в той кодировке (см. комментарий выше про CP866/CP1251) — это ломает
+// только кириллические буквы, латиница/коды ошибок остаются читаемыми.
+function netshDetail(r) {
+  const msg = String(r.stderr || r.stdout || '').trim();
+  return msg ? ` (netsh: ${msg.slice(0, 200)})` : '';
+}
+
 // Подключиться к сети по имени: создаёт/обновляет Wi-Fi профиль и
 // подключается к нему. password = '' или null -> открытая сеть.
 async function connect(ssid, password) {
@@ -158,10 +169,23 @@ async function connect(ssid, password) {
   const tmpFile = path.join(os.tmpdir(), `torsher-wifi-${Date.now()}.xml`);
   fs.writeFileSync(tmpFile, profileXml(ssid, password), 'utf16le');
   try {
-    const add = await run(['wlan', 'add', 'profile', `filename=${tmpFile}`, 'user=current']);
-    if (!add.ok) return { ok: false, error: 'Не удалось сохранить профиль сети' };
-    const conn = await run(['wlan', 'connect', `name=${ssid}`, `ssid=${ssid}`]);
-    if (!conn.ok) return { ok: false, error: 'Не удалось начать подключение' };
+    // Если пользователь в это же время сам лезет в Wi-Fi-настройки Windows
+    // (или просто служба WLAN на миг занята другим запросом), "add profile"
+    // может разово не пройти — раньше это сразу считалось неудачей. Теперь
+    // одна короткая повторная попытка после паузы, прежде чем сдаться.
+    let add = await run(['wlan', 'add', 'profile', `filename=${tmpFile}`, 'user=current']);
+    if (!add.ok) {
+      await sleep(1200);
+      add = await run(['wlan', 'add', 'profile', `filename=${tmpFile}`, 'user=current']);
+    }
+    if (!add.ok) return { ok: false, error: 'Не удалось сохранить профиль сети' + netshDetail(add) };
+
+    let conn = await run(['wlan', 'connect', `name=${ssid}`, `ssid=${ssid}`]);
+    if (!conn.ok) {
+      await sleep(1200);
+      conn = await run(['wlan', 'connect', `name=${ssid}`, `ssid=${ssid}`]);
+    }
+    if (!conn.ok) return { ok: false, error: 'Не удалось начать подключение' + netshDetail(conn) };
     return { ok: true };
   } finally {
     try { fs.unlinkSync(tmpFile); } catch (e) {}
