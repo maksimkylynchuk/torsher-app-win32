@@ -52,19 +52,23 @@ function renderKelvinScale() {
     const dot = document.createElement('span');
     dot.className = 'kelvin-dot';
     dot.style.left = centers[i];
-    dot.style.background = i === idx ? 'transparent' : 'rgba(11,11,12,0.5)';
+    // Активная точка/подпись красится ярко только пока лампа в сети —
+    // иначе шкала выглядит рабочей, хотя ползунок на самом деле неактивен
+    // (как и text в #kelvinVal, который в это время тоже уходит в "—").
+    const active = i === idx && state.online;
+    dot.style.background = active ? 'transparent' : 'rgba(11,11,12,0.5)';
     dotsWrap.appendChild(dot);
 
     const tick = document.createElement('span');
     tick.className = 'kelvin-tick';
     tick.style.left = centers[i];
-    tick.style.background = i === idx ? '#F4F4F5' : 'var(--line)';
+    tick.style.background = active ? '#F4F4F5' : 'var(--line)';
     labelsWrap.appendChild(tick);
 
     const label = document.createElement('span');
     label.className = 'kelvin-text';
     label.textContent = KELVIN_LABELS[i];
-    label.style.color = i === idx ? 'var(--text)' : 'var(--muted)';
+    label.style.color = active ? 'var(--text)' : 'var(--muted)';
     // Подпись у крайних точек прижимаем к краю шкалы (иначе текст вылезет
     // за пределы карточки), у средних — центрируем точно под чёрточкой.
     if (i === 0) {
