@@ -90,10 +90,6 @@ function render() {
   powerBtn.classList.remove('on', 'off', 'offline');
   brInput.disabled = tpInput.disabled = !state.online;
 
-  el('mainNetLine').textContent = state.online
-    ? (state.ssid ? ('Wi-Fi: ' + state.ssid) : 'Подключено')
-    : 'Нет связи с лампой';
-
   if (!state.online) {
     powerBtn.classList.add('offline');
     powerBtn.disabled = true;
