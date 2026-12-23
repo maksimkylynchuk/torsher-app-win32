@@ -225,10 +225,6 @@ input[type=range]:disabled::-moz-range-thumb { background: var(--muted); }
 .btn-row { display: flex; gap: 8px; }
 .btn-row .btn-wide { flex: 1; min-width: 0; }
 
-/* Пустая строка статуса не должна занимать место в flex-колонке карточки —
-   иначе под кнопками остаётся пустой зазор, даже когда сообщения ещё нет. */
-#fwUploadStatus:empty, #appUpdateStatus:empty { display: none; }
-
 .hk-pill {
   background: var(--tile); border-radius: 10px; padding: 5px 12px;
   font-size: 14px; font-weight: 700; letter-spacing: 0.5px;

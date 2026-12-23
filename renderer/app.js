@@ -6,6 +6,15 @@
 const KELVIN_MIN = 2700, KELVIN_MAX = 6500;
 const KELVIN_PRESETS = [2700, 3500, 4500, 6500];
 const KELVIN_LABELS = ['2700K', '3500K', '4500K', '6500K'];
+// Точки на шкале стоят не по реальному значению в кельвинах, а на равном
+// расстоянии друг от друга (0%, 33.33%, 66.67%, 100%) — так попросили
+// визуально выровнять подписи. Чтобы магнит ползунка всегда срабатывал
+// ровно под точкой/подписью (а не где-то сбоку), kelvinToPct/pctToKelvin
+// ниже переведены на кусочно-линейное отображение по этим же точкам:
+// внутри каждого отрезка между соседними пресетами значение в кельвинах
+// меняется линейно, но положение на шкале (в %) считается от равных долей,
+// а не от реальных кельвинов.
+const KELVIN_POS = [0, 100 / 3, 200 / 3, 100];
 const MAGNET_PCT = 6; // ширина "магнитной" зоны вокруг точки, в % шкалы
 
 let state = { online: false, on: false, bright: 75, kelvin: 4500, fw: null };
@@ -22,10 +31,18 @@ let brDragging = false, tpDragging = false;
 const el = (id) => document.getElementById(id);
 
 function kelvinToPct(k) {
-  return ((k - KELVIN_MIN) / (KELVIN_MAX - KELVIN_MIN)) * 100;
+  k = Math.min(KELVIN_MAX, Math.max(KELVIN_MIN, k));
+  let i = 0;
+  while (i < KELVIN_PRESETS.length - 2 && k > KELVIN_PRESETS[i + 1]) i++;
+  const t = (k - KELVIN_PRESETS[i]) / (KELVIN_PRESETS[i + 1] - KELVIN_PRESETS[i]);
+  return KELVIN_POS[i] + t * (KELVIN_POS[i + 1] - KELVIN_POS[i]);
 }
 function pctToKelvin(p) {
-  return Math.round(KELVIN_MIN + (p / 100) * (KELVIN_MAX - KELVIN_MIN));
+  p = Math.min(100, Math.max(0, p));
+  let i = 0;
+  while (i < KELVIN_POS.length - 2 && p > KELVIN_POS[i + 1]) i++;
+  const t = (p - KELVIN_POS[i]) / (KELVIN_POS[i + 1] - KELVIN_POS[i]);
+  return Math.round(KELVIN_PRESETS[i] + t * (KELVIN_PRESETS[i + 1] - KELVIN_PRESETS[i]));
 }
 function nearestPreset(k) {
   let bi = 0, bd = Infinity;
@@ -133,9 +150,9 @@ function render() {
     powerBtn.classList.add(state.on ? 'on' : 'off');
     powerLabel.textContent = state.on ? 'Включён' : 'Выключен';
     el('brightVal').textContent = state.bright + '%';
-    el('brightVal').classList.remove('muted');
+    el('brightVal').classList.toggle('muted', !state.on);
     el('kelvinVal').textContent = state.kelvin + ' K';
-    el('kelvinVal').classList.remove('muted');
+    el('kelvinVal').classList.toggle('muted', !state.on);
   }
 
   // Пока ползунок реально тащат мышью, его value нельзя переустанавливать
@@ -153,7 +170,7 @@ function render() {
     brInput.value = state.bright;
     brInput.style.setProperty('--p', state.bright + '%');
   }
-  brInput.style.setProperty('--f', state.online ? '#F5D547' : '#3A3A3E');
+  brInput.style.setProperty('--f', (state.online && state.on) ? '#F5D547' : '#3A3A3E');
   if (!tpDragging) tpInput.value = Math.round(kelvinToPct(state.kelvin));
 
   renderKelvinScale();
@@ -274,12 +291,29 @@ async function refreshDeviceScreen() {
   loadDeviceHomeKitQr();
 }
 
-window.lampApi.getAppVersion().then((v) => { el('appVersion').textContent = v || '—'; });
+// Версия ПО обычно живёт в своей строке (#appVersion), но пока идёт
+// проверка/скачивание обновления, туда же временно пишется статус
+// ("Проверяю...", "У вас уже последняя версия" и т.п.) вместо номера —
+// отдельной строки под версией больше нет. Сам номер версии запоминаем
+// отдельно, чтобы вернуть его на место, когда статус исчезнет.
+let appVersionReal = '—';
+let appVersionStatusTimer = null;
+function setAppVersionStatus(text, revertAfterMs) {
+  if (appVersionStatusTimer) { clearTimeout(appVersionStatusTimer); appVersionStatusTimer = null; }
+  el('appVersion').textContent = text || appVersionReal;
+  if (text && revertAfterMs) {
+    appVersionStatusTimer = setTimeout(() => { el('appVersion').textContent = appVersionReal; }, revertAfterMs);
+  }
+}
+window.lampApi.getAppVersion().then((v) => {
+  appVersionReal = v || '—';
+  if (!appVersionStatusTimer) el('appVersion').textContent = appVersionReal;
+});
 
 // Раньше каждый шаг обновления программы (найдено/скачиваю/готово) всплывал
 // отдельным системным окном Windows поверх всего экрана — лишние окна и
 // подтверждения, плюс это внезапно всплывало само по себе при тихой фоновой
-// проверке. Теперь весь прогресс — прямо в этой кнопке и строке статуса,
+// проверке. Теперь весь прогресс — прямо в этой кнопке и в строке версии,
 // без единого системного диалога; "перезапустить и установить" — тоже
 // просто повторное нажатие на ту же кнопку, когда она станет готова.
 let appUpdateBusy = false;
@@ -292,44 +326,42 @@ el('appUpdateBtn').addEventListener('click', async () => {
   }
   if (appUpdateBusy) return;
   appUpdateBusy = true;
-  el('appUpdateStatus').textContent = '';
+  setAppVersionStatus('Проверяю...');
   el('appUpdateBtn').textContent = 'Проверяю...';
   await window.lampApi.checkForAppUpdate();
 });
 
 window.lampApi.onAppUpdateStage((s = {}) => {
   const btn = el('appUpdateBtn');
-  const status = el('appUpdateStatus');
   if (s.stage === 'checking') {
     appUpdateBusy = true;
     btn.textContent = 'Проверяю...';
-    status.textContent = '';
+    setAppVersionStatus('Проверяю...');
   } else if (s.stage === 'not-packaged') {
     appUpdateBusy = false;
     clearBtnProgress(btn);
     btn.textContent = 'Проверить обновление';
-    status.textContent = 'Доступно только в установленной версии';
+    setAppVersionStatus('Доступно только в установленной версии', 4000);
   } else if (s.stage === 'not-available') {
     appUpdateBusy = false;
     clearBtnProgress(btn);
     btn.textContent = 'Проверить обновление';
-    status.textContent = 'У вас уже последняя версия';
-    setTimeout(() => { if (!appUpdateBusy && !appUpdateReadyToInstall) status.textContent = ''; }, 4000);
+    setAppVersionStatus('У вас уже последняя версия', 4000);
   } else if (s.stage === 'error') {
     appUpdateBusy = false;
     clearBtnProgress(btn);
     btn.textContent = 'Проверить обновление';
-    status.textContent = 'Не получилось: ' + (s.error || 'неизвестная ошибка');
+    setAppVersionStatus('Не получилось: ' + (s.error || 'неизвестная ошибка'), 4000);
   } else if (s.stage === 'downloading') {
     appUpdateBusy = true;
     setBtnProgress(btn, 'Скачиваю', typeof s.percent === 'number' ? s.percent : undefined);
-    status.textContent = s.version ? ('Версия ' + s.version) : '';
+    setAppVersionStatus(s.version ? ('Версия ' + s.version) : 'Скачиваю...');
   } else if (s.stage === 'ready') {
     appUpdateBusy = false;
     appUpdateReadyToInstall = true;
     clearBtnProgress(btn);
     btn.textContent = 'Перезапустить и установить';
-    status.textContent = s.version ? ('Готово — версия ' + s.version) : 'Готово';
+    setAppVersionStatus(s.version ? ('Готово — версия ' + s.version) : 'Готово', 4000);
   }
 });
 
@@ -355,11 +387,14 @@ function clearBtnProgress(btn) {
   btn.style.removeProperty('--p');
 }
 
+// Версия прошивки (#fwVersion) точно так же временно уступает место статусу
+// ("Готово — залита версия X", "Не получилось: ..." и т.п.), а не пишет его
+// отдельной строкой снизу — после паузы текст возвращается к номеру версии.
 let fwStatusTimer = null;
 function setFwStatus(text) {
   if (fwStatusTimer) { clearTimeout(fwStatusTimer); fwStatusTimer = null; }
-  el('fwUploadStatus').textContent = text;
-  if (text) fwStatusTimer = setTimeout(() => { el('fwUploadStatus').textContent = ''; }, 10000);
+  el('fwVersion').textContent = text || (state.fw || '—');
+  if (text) fwStatusTimer = setTimeout(() => { el('fwVersion').textContent = state.fw || '—'; }, 10000);
 }
 
 window.lampApi.onOtaStage(({ stage, percent } = {}) => {
