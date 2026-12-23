@@ -8,7 +8,6 @@ const { autoUpdater } = require('electron-updater');
 let win = null;
 let tray = null;
 let pollTimer = null;
-let lastTrayBounds = null;
 let lastStatus = null; // для пункта меню "Включить/Выключить лампу" в трее
 let statusSeq = 0; // счётчик запросов статуса — чтобы устаревший (запоздавший) ответ не перезаписывал более новый
 
@@ -82,11 +81,12 @@ function createWindow() {
 // координаты оттуда не всегда совпадают с настоящим углом экрана, поэтому
 // просто всегда открываем окно у нижнего правого угла рабочей области
 // (над панелью задач), с небольшим отступом от края — как у большинства
-// трей-программ в Windows.
-function positionWindowBottomRight(bounds) {
-  const point = bounds ? { x: bounds.x, y: bounds.y } : screen.getCursorScreenPoint();
-  const display = screen.getDisplayNearestPoint(point);
-  const { workArea } = display;
+// трей-программ в Windows. Всегда на ГЛАВНОМ (основном) экране — при
+// нескольких мониторах трей/панель задач могут физически отображаться на
+// дополнительном экране, но окно всё равно должно открываться на основном,
+// а не "прыгать" на тот монитор, где в этот раз оказался трей.
+function positionWindowBottomRight() {
+  const { workArea } = screen.getPrimaryDisplay();
   const winBounds = win.getBounds();
   const margin = 10;
 
@@ -105,9 +105,7 @@ function positionWindowBottomRight(bounds) {
 
 function toggleWindow() {
   if (win.isVisible()) { win.hide(); return; }
-  const bounds = tray.getBounds();
-  lastTrayBounds = bounds;
-  positionWindowBottomRight(bounds);
+  positionWindowBottomRight();
   win.show();
   win.focus();
   // Окно могли открыть спустя какое-то время после того, как статус поменяли
@@ -121,8 +119,7 @@ function toggleWindow() {
 // иначе снизу остаётся пустое пространство или наоборот обрезается содержимое.
 function resizeToContent(height) {
   if (!win) return;
-  const point = lastTrayBounds ? { x: lastTrayBounds.x, y: lastTrayBounds.y } : screen.getCursorScreenPoint();
-  const { workArea } = screen.getDisplayNearestPoint(point);
+  const { workArea } = screen.getPrimaryDisplay();
   const margin = 10;
   // Никогда не вылезаем за рабочую область экрана — иначе окно не влезает
   // и часть контента оказывается за пределами видимой области.
@@ -135,7 +132,7 @@ function resizeToContent(height) {
   win.setResizable(true);
   win.setSize(WIN_WIDTH, h, false);
   win.setResizable(false);
-  positionWindowBottomRight(lastTrayBounds);
+  positionWindowBottomRight();
 }
 
 // Своё окошко-меню вместо нативного Menu.buildFromTemplate — у нативного
