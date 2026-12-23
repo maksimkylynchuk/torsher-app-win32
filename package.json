@@ -1,7 +1,7 @@
 {
   "name": "torsher-control",
   "version": "1.0.0",
-  "description": "Управление торшером (Floor Lamp) — трей-приложение для Windows",
+  "description": "Floor Lamp",
   "main": "main.js",
   "author": "Максим",
   "license": "MIT",
