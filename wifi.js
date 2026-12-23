@@ -220,7 +220,7 @@ async function waitForSsid(ssid, timeoutMs = 20000) {
   return false;
 }
 
-async function connectToSetupAp(timeoutMs = 25000) {
+async function connectToSetupAp(timeoutMs = 40000) {
   // Если пользователь уже сам вручную подключил компьютер к "Torsher-Setup"
   // (например, из обычных настроек Wi-Fi Windows) — ничего переподключать не
   // нужно и не стоит: повторный "netsh wlan connect" к уже активной сети
@@ -232,8 +232,17 @@ async function connectToSetupAp(timeoutMs = 25000) {
 
   const r = await connect(SETUP_AP_SSID, SETUP_AP_PASSWORD);
   if (!r.ok) return r;
+  // Точка доступа лампы (ESP32 softAP) иногда ассоциируется заметно дольше,
+  // чем обычный домашний роутер — 25 секунд не всегда хватало, хотя netsh
+  // сам шаг "connect" уже принял без ошибки. Подняли запас по времени и,
+  // если всё равно не дождались, показываем, какую сеть компьютер видит
+  // СЕЙЧАС вместо просто "не удалось" — это и есть конкретная зацепка, а не
+  // гадание (как и остальные ошибки в этом мастере).
   const ok = await waitForSsid(SETUP_AP_SSID, timeoutMs);
-  return ok ? { ok: true } : { ok: false, error: 'Не удалось подключиться к Torsher-Setup' };
+  if (ok) return { ok: true };
+  const seen = await getCurrentSsid();
+  const seenTxt = seen ? `сейчас видит «${seen}»` : 'сейчас не видит ни одной сети';
+  return { ok: false, error: `Не удалось подключиться к Torsher-Setup (${seenTxt})` };
 }
 
 module.exports = {
