@@ -10,6 +10,14 @@ const MAGNET_PCT = 6; // ширина "магнитной" зоны вокруг
 
 let state = { online: false, on: false, bright: 75, kelvin: 4500, fw: null };
 let pendingSet = null, pendingTimer = null, sendingSet = false;
+// Раньше render() решал "ползунок сейчас тащат?" по document.activeElement —
+// но ползунок остаётся "в фокусе" и просто после одного клика/отпускания,
+// без реального перетаскивания. Из-за этого, стоило хоть раз кликнуть по
+// нему, render() больше НИКОГДА не обновлял его позицию (например, когда
+// температуру меняют не из программы, а через HomeKit/Siri) — обновлялся
+// только текст рядом, а сам кружок замирал навсегда. Настоящее состояние
+// "держат ли ползунок" отслеживаем явно, по pointerdown/pointerup.
+let brDragging = false, tpDragging = false;
 
 const el = (id) => document.getElementById(id);
 
@@ -135,12 +143,12 @@ function render() {
   // значение, полоска заливки дёргалась назад-вперёд отдельно от самого
   // кружка (который Chromium не трогает, пока его держат). Теперь полоска
   // тоже замирает на время перетаскивания и не дёргается.
-  if (document.activeElement !== brInput) {
+  if (!brDragging) {
     brInput.value = state.bright;
     brInput.style.setProperty('--p', state.bright + '%');
   }
   brInput.style.setProperty('--f', state.online ? '#F5D547' : '#3A3A3E');
-  if (document.activeElement !== tpInput) tpInput.value = Math.round(kelvinToPct(state.kelvin));
+  if (!tpDragging) tpInput.value = Math.round(kelvinToPct(state.kelvin));
 
   renderKelvinScale();
 }
@@ -184,6 +192,14 @@ el('powerBtn').addEventListener('click', () => {
   render();
   queueSet({ on: state.on });
 });
+
+el('br').addEventListener('pointerdown', () => { brDragging = true; });
+el('tp').addEventListener('pointerdown', () => { tpDragging = true; });
+// На отпускание (или отмену — например, курсор ушёл с окна во время
+// перетаскивания) слушаем на всём window, а не только на самом ползунке:
+// отпустить кнопку мыши можно и за пределами элемента.
+window.addEventListener('pointerup', () => { brDragging = false; tpDragging = false; });
+window.addEventListener('pointercancel', () => { brDragging = false; tpDragging = false; });
 
 el('br').addEventListener('input', (e) => {
   state.bright = +e.target.value;
