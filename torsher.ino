@@ -140,7 +140,7 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.19.0";
+const char *FW_VERSION = "1.20.0";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
 const int   API_PORT   = 8080;          // сюда стучится программа на компьютере
 // Отдельный предельно быстрый способ выключить лампу — один UDP-пакет без
@@ -234,6 +234,8 @@ struct Lamp : Service::LightBulb {
   bool updateRequested = false;
   int kelvin = 4500;
   Preferences prefs;
+  int kelvinSavedVal = 4500;      // что реально лежит во флеше сейчас
+  unsigned long kelvinDirtySince = 0; // 0 = сохранять нечего
 
   Lamp() : Service::LightBulb() {
     power = new Characteristic::On(0, true);
@@ -242,6 +244,7 @@ struct Lamp : Service::LightBulb {
 
     prefs.begin("torsher", false);
     kelvin = prefs.getUShort("kelvin", 4500);
+    kelvinSavedVal = kelvin;
 
 #if TEST_STRIP
     strip = new Pixel(PIN_STRIP);
@@ -284,8 +287,27 @@ struct Lamp : Service::LightBulb {
     if (k < KELVIN_MIN) k = KELVIN_MIN;
     if (k > KELVIN_MAX) k = KELVIN_MAX;
     kelvin = k;
-    prefs.putUShort("kelvin", kelvin);
+    // Запись во флеш (prefs.putUShort) занимает десятки миллисекунд и блокирует
+    // loop() — а значит и обработку HomeKit/HTTP в это время. Раньше она
+    // выполнялась на КАЖДЫЙ вызов, а при перетаскивании ползунка температуры
+    // приложение/сайт шлют новое значение каждые ~150 мс — отсюда и тормоза,
+    // и "не всегда чётко меняется" на экране. Теперь просто помечаем, что
+    // есть несохранённое значение, а реальная запись происходит одним разом
+    // в kelvinSaveTick() после того, как значение перестало меняться.
+    if (kelvin != kelvinSavedVal) kelvinDirtySince = millis() ? millis() : 1;
     if (!power->getVal()) power->setVal(true);
+  }
+
+  // Вызывается из loop(): если температура не менялась последние ~1.2 с,
+  // сохраняем её во флеш один раз. Если лампу выключили из розетки раньше —
+  // последнее значение не попадёт в флеш, но это тот же компромисс, что и
+  // раньше был неявным (память сохранялась не на каждое микро-изменение).
+  void kelvinSaveTick() {
+    if (kelvinDirtySince && millis() - kelvinDirtySince > 1200) {
+      prefs.putUShort("kelvin", kelvin);
+      kelvinSavedVal = kelvin;
+      kelvinDirtySince = 0;
+    }
   }
 
   void targets(float &w, float &c) {
@@ -699,6 +721,7 @@ p.note{font-size:12px;color:var(--muted);line-height:1.5;margin:0}
     <h1>Торшер</h1>
     <span class="dot" id="dot"></span>
   </div>
+  <p class="note" id="netLine" style="margin:-6px 0 14px">—</p>
 
   <div class="card">
     <div class="row">
@@ -772,12 +795,13 @@ function applyStatus(s){
     document.getElementById('kelvinVal').textContent = s.kelvin + ' K';
   }
   document.getElementById('fwVal').textContent = s.fw || '—';
+  document.getElementById('netLine').textContent = s.ssid ? ('Wi-Fi: ' + s.ssid + ' (' + s.ip + ')') : 'Wi-Fi: нет подключения к сети';
 }
 
 function refresh(){
   fetch(API + '/api/status').then(function(r){ return r.json(); }).then(function(s){
     setDot(true); applyStatus(s);
-  }).catch(function(){ setDot(false); });
+  }).catch(function(){ setDot(false); document.getElementById('netLine').textContent = 'Нет связи со страницей лампы'; });
 }
 
 function sendSet(body){
@@ -885,7 +909,7 @@ fetch(API + '/api/homekit').then(function(r){ return r.json(); }).then(function(
 }).catch(function(){});
 
 refresh();
-setInterval(refresh, 5000);
+setInterval(refresh, 1500);
 </script>
 </body>
 </html>
@@ -1230,6 +1254,7 @@ void loop() {
   webUi.handleClient();
   pollOffUdp();
   nbnsHandle();
+  if (g_lamp) g_lamp->kelvinSaveTick();
 
   if (WiFi.status() == WL_CONNECTED) {
     wifiEverConnected = true;

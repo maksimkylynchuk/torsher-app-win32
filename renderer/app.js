@@ -90,6 +90,10 @@ function render() {
   powerBtn.classList.remove('on', 'off', 'offline');
   brInput.disabled = tpInput.disabled = !state.online;
 
+  el('mainNetLine').textContent = state.online
+    ? (state.ssid ? ('Wi-Fi: ' + state.ssid) : 'Подключено')
+    : 'Нет связи с лампой';
+
   if (!state.online) {
     powerBtn.classList.add('offline');
     powerBtn.disabled = true;
@@ -112,8 +116,17 @@ function render() {
   // программно — Chromium из-за этого теряет "захват" курсора и перетаскивание
   // превращается в одиночные клики. Трогаем value только когда ползунок не
   // является активным (т.е. его не держат прямо сейчас).
-  if (document.activeElement !== brInput) brInput.value = state.bright;
-  brInput.style.setProperty('--p', state.bright + '%');
+  // Та же защита, что и для value чуть выше: --p красит жёлтую полоску
+  // заливки под ползунком. Раньше она обновлялась от state.bright всегда,
+  // даже пока ползунок реально тащат — а поскольку опрос статуса идёт
+  // каждую секунду и может на мгновение вернуть ещё не применившееся старое
+  // значение, полоска заливки дёргалась назад-вперёд отдельно от самого
+  // кружка (который Chromium не трогает, пока его держат). Теперь полоска
+  // тоже замирает на время перетаскивания и не дёргается.
+  if (document.activeElement !== brInput) {
+    brInput.value = state.bright;
+    brInput.style.setProperty('--p', state.bright + '%');
+  }
   brInput.style.setProperty('--f', state.online ? '#F5D547' : '#3A3A3E');
   if (document.activeElement !== tpInput) tpInput.value = Math.round(kelvinToPct(state.kelvin));
 
