@@ -249,6 +249,11 @@ input[type=range]:disabled::-moz-range-thumb { background: var(--muted); }
    "Обновление"/Wi-Fi) — сама строка того же цвета (--tile), поэтому кнопка
    красится в --card, чтобы не сливаться с фоном строки. */
 .btn-wide.pill { background: var(--card); color: var(--text); flex-shrink: 0; width: auto; }
+/* У #appUpdateBtn/#fwGithubBtn текст меняется по ходу проверки/скачивания
+   ("Проверить обновление" -> "Проверяю..." -> "Скачиваю 42%" ->
+   "Перезапустить и установить") — без фиксированной ширины кнопка каждый раз
+   меняла размер вместе с текстом, и вся строка вокруг неё "прыгала". */
+#appUpdateBtn, #fwGithubBtn { min-width: 172px; text-align: center; }
 .btn-wide.pill:hover { background: #1c1c1f; }
 .btn-wide.pill:disabled, .btn-sq:disabled { opacity: 0.45; cursor: not-allowed; }
 .btn-wide.pill:disabled:hover, .btn-sq:disabled:hover { background: var(--card); }
