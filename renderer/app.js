@@ -460,8 +460,16 @@ async function runSetup1({ fresh = false } = {}) {
       const r = await window.lampApi.wifiStartSearch();
       if (r.ok) { setSetup1Found(true); return; }
       if (r.reason === 'no-adapter') { showHelp('network'); return; }
+      // Было видно только вечный спиннер "Ищем лампу рядом" без единой зацепки,
+      // на чём именно застряло — reason/error из startSearch() теперь выводится
+      // прямо под спиннером, чтобы было понятно, где конкретно затык (не нашли
+      // точку доступа, Windows не даёт подключиться и т.д.), а не гадать.
+      el('s1Sub').innerHTML = 'Включи торшер и подожди подключения.<br>' +
+        '<span style="opacity:.6">' + (r.reason || '?') + (r.error ? (': ' + String(r.error).slice(0, 140)) : '') + '</span>';
     } catch (e) {
       console.error('[Мастер Wi-Fi] ошибка при попытке поиска, пробуем ещё раз:', e);
+      el('s1Sub').innerHTML = 'Включи торшер и подожди подключения.<br>' +
+        '<span style="opacity:.6">ошибка: ' + String(e && e.message || e).slice(0, 140) + '</span>';
     }
     // Лампа ещё не подняла точку доступа (например, не включена/не нажали
     // кнопку), либо сама попытка поиска споткнулась об ошибку — в обоих
