@@ -140,7 +140,7 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.21.4";
+const char *FW_VERSION = "1.21.5";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
 const int   API_PORT   = 8080;          // сюда стучится программа на компьютере
 // Отдельный предельно быстрый способ выключить лампу — один UDP-пакет без
@@ -801,9 +801,9 @@ var API = 'http://' + location.hostname + ':__API_PORT__';
 var state = { on:false, bright:75, kelvin:4500 };
 var pendingBright = null, pendingKelvin = null;
 
-function setDot(ok){ document.getElementById('dot').className = 'dot' + (ok ? ' on' : ''); }
+var setDot = function(ok){ document.getElementById('dot').className = 'dot' + (ok ? ' on' : ''); };
 
-function applyStatus(s){
+var applyStatus = function(s){
   state.on = s.on; state.bright = s.bright; state.kelvin = s.kelvin;
   document.getElementById('powerSwitch').className = 'switch' + (s.on ? ' on' : '');
   if (pendingBright === null) {
@@ -819,9 +819,9 @@ function applyStatus(s){
   document.getElementById('netLine').style.display = 'none';
   document.getElementById('wifiCurrentSsid').textContent = s.ssid || 'нет подключения';
   document.getElementById('wifiCurrentIp').textContent = s.ssid ? s.ip : '—';
-}
+};
 
-function refresh(){
+var refresh = function(){
   fetch(API + '/api/status').then(function(r){ return r.json(); }).then(function(s){
     setDot(true); applyStatus(s);
   }).catch(function(){
@@ -830,11 +830,11 @@ function refresh(){
     el.textContent = 'Нет связи со страницей лампы';
     el.style.display = 'block';
   });
-}
+};
 
-function sendSet(body){
+var sendSet = function(body){
   return fetch(API + '/api/set', { method:'POST', headers:{'Content-Type':'text/plain'}, body: JSON.stringify(body) });
-}
+};
 
 document.getElementById('powerSwitch').addEventListener('click', function(){
   var next = !state.on;
@@ -897,9 +897,9 @@ document.getElementById('wifiForgetBtn').addEventListener('click', function(){
     });
 });
 
-function escapeHtml(s){
+var escapeHtml = function(s){
   return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-}
+};
 document.getElementById('logLoadBtn').addEventListener('click', function(){
   var box = document.getElementById('logBox');
   this.textContent = 'Загружаю...';
@@ -920,24 +920,24 @@ document.getElementById('logLoadBtn').addEventListener('click', function(){
     .catch(function(){ document.getElementById('logLoadBtn').textContent = 'Не удалось загрузить, попробуй ещё раз'; });
 });
 
-function base36Padded(value, length){
+var base36Padded = function(value, length){
   var chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
   var v = value, out = '';
   for (var i = 0; i < length; i++) { var d = v % 36n; out = chars[Number(d)] + out; v /= 36n; }
   return out;
-}
-function buildSetupUri(pairingCode, setupId, category){
+};
+var buildSetupUri = function(pairingCode, setupId, category){
   var code = String(pairingCode).replace(/\D/g, '');
   var value = 0n;
   value |= BigInt(category & 0xff) << 31n;
   value |= 1n << 28n;
   value |= BigInt(parseInt(code, 10));
   return 'X-HM://' + base36Padded(value, 9) + String(setupId).toUpperCase();
-}
-function formatPairingCode(code){
+};
+var formatPairingCode = function(code){
   var c = String(code).replace(/\D/g, '').padStart(8, '0');
   return c.slice(0, 3) + '-' + c.slice(3, 5) + '-' + c.slice(5, 8);
-}
+};
 
 fetch(API + '/api/homekit').then(function(r){ return r.json(); }).then(function(hk){
   document.getElementById('hkCode').textContent = formatPairingCode(hk.pairingCode);
