@@ -479,15 +479,25 @@ async function getHomeKitInfo({ viaSetupAp = false } = {}) {
 // рвёт соединение сама, так что ошибку сети здесь считаем нормальным исходом,
 // а не сбоем.
 async function forgetWifi() {
-  for await (const host of candidateHosts()) {
-    try {
-      await withTimeout((signal) => fetch(`${baseUrl(host)}/api/wifi/forget`, { method: 'POST', signal }));
-      return true;
-    } catch (e) {
-      return true; // лампа уже начала отключаться — тоже успех
+  // Полностью оборачиваем в try/catch: если лампа уже отвалилась от сети сама
+  // (это и есть обычный случай, когда запускают мастер настройки заново),
+  // поиск кандидатов (mDNS/скан подсети) может и споткнуться об ошибку, а не
+  // просто ничего не найти — такую ошибку нельзя давать наружу: её никто не
+  // ловит в setupWizard.startSearch(), и мастер молча переставал повторять
+  // попытки вместо того, чтобы продолжать искать точку доступа лампы.
+  try {
+    for await (const host of candidateHosts()) {
+      try {
+        await withTimeout((signal) => fetch(`${baseUrl(host)}/api/wifi/forget`, { method: 'POST', signal }));
+        return true;
+      } catch (e) {
+        return true; // лампа уже начала отключаться — тоже успех
+      }
     }
+    return false; // лампу вообще не нашли в сети — возможно, уже не привязана
+  } catch (e) {
+    return false;
   }
-  return false; // лампу вообще не нашли в сети — возможно, уже не привязана
 }
 
 module.exports = {

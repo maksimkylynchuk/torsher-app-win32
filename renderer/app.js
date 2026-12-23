@@ -397,11 +397,17 @@ async function runSetup1({ fresh = false } = {}) {
   if (!hasAdapter) { showHelp('network'); return; }
 
   const tryOnce = async () => {
-    const r = await window.lampApi.wifiStartSearch();
-    if (r.ok) { setSetup1Found(true); return; }
-    if (r.reason === 'no-adapter') { showHelp('network'); return; }
+    try {
+      const r = await window.lampApi.wifiStartSearch();
+      if (r.ok) { setSetup1Found(true); return; }
+      if (r.reason === 'no-adapter') { showHelp('network'); return; }
+    } catch (e) {
+      console.error('[Мастер Wi-Fi] ошибка при попытке поиска, пробуем ещё раз:', e);
+    }
     // Лампа ещё не подняла точку доступа (например, не включена/не нажали
-    // кнопку) — пробуем ещё раз, пока пользователь не уйдёт с экрана.
+    // кнопку), либо сама попытка поиска споткнулась об ошибку — в обоих
+    // случаях пробуем ещё раз, пока пользователь не уйдёт с экрана, а не
+    // замираем молча на "Ищем лампу рядом".
     setupPollTimer = setTimeout(tryOnce, 3000);
   };
   tryOnce();
