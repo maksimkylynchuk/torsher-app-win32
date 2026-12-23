@@ -269,8 +269,15 @@ const FW_GITHUB_REPO = 'torsher-app-win32';
 // Найти свежий релиз прошивки на GitHub и скачать его .bin во временный
 // файл, без участия Arduino IDE и без ручного выбора файла пользователем.
 async function fetchLatestFirmwareAsset() {
+  // Релизов в репозитории много (программа публикует свой релиз почти на
+  // каждую сборку), а GitHub по умолчанию отдаёт только первую страницу
+  // (30 штук) — и не строго по дате: более старый релиз иногда оказывается
+  // внутри первых 30, а свежий релиз прошивки вылетает за пределы страницы.
+  // Из-за этого программа писала "на GitHub ещё нет ни одного релиза
+  // прошивки", хотя он был — просто не попал в эту первую страницу. Просим
+  // сразу 100 штук (с запасом), этого достаточно, чтобы точно его захватить.
   const res = await withTimeout((signal) =>
-    fetch(`https://api.github.com/repos/${FW_GITHUB_OWNER}/${FW_GITHUB_REPO}/releases`, {
+    fetch(`https://api.github.com/repos/${FW_GITHUB_OWNER}/${FW_GITHUB_REPO}/releases?per_page=100`, {
       headers: { Accept: 'application/vnd.github+json' },
       signal
     }), 8000
