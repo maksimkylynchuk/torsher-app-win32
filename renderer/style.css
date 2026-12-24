@@ -28,7 +28,7 @@ html, body {
   margin: 0;
   width: 100%;
   height: 100%;
-  background: transparent;
+  background: var(--bg);
   font-family: Inter, 'Segoe UI', sans-serif;
   color: var(--text);
   -webkit-font-smoothing: antialiased;

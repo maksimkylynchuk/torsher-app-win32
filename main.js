@@ -43,11 +43,16 @@ function createWindow() {
     height: 400, // стартовая высота, дальше окно подстраивается под контент само
     show: false,
     frame: false,
-    transparent: true, // иначе скруглённые углы #root ничем не отличить от фона — окно всё равно остаётся прямоугольным
+    // transparent:true убрал обратно: не нашёл способа на 100% исключить, что
+    // именно он мог задеть "выключать лампу при выключении ПК" (окно почти
+    // всегда скрыто, show:false/hide-on-blur, а WM_QUERYENDSESSION/
+    // WM_ENDSESSION в Windows могут вести себя иначе для невидимых/layered
+    // окон) — это только гипотеза, подтвердить без реальной машины с Windows
+    // не могу, но рисковать этой функцией ради скруглённых углов не стоит.
     resizable: false,
     movable: false, // всплывающее окно у трея не должно двигаться мышкой
     skipTaskbar: true,
-    backgroundColor: '#00000000',
+    backgroundColor: '#0B0B0C',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
