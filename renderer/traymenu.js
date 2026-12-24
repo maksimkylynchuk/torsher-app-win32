@@ -16,3 +16,7 @@ document.querySelectorAll('.item').forEach((item) => {
 });
 
 refresh();
+// Это окно живёт постоянно (его просто show/hide, а не создают заново), так
+// что без этого состояние так и осталось бы таким, каким было при самом
+// первом открытии программы.
+window.trayMenuApi.onRefresh(refresh);

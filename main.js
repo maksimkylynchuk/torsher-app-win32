@@ -188,10 +188,17 @@ function positionTrayMenu(bounds) {
 }
 
 function showTrayMenu(bounds) {
-  if (!trayMenuWin || trayMenuWin.isDestroyed()) createTrayMenuWindow();
+  const justCreated = !trayMenuWin || trayMenuWin.isDestroyed();
+  if (justCreated) createTrayMenuWindow();
   positionTrayMenu(bounds);
   trayMenuWin.show();
   trayMenuWin.focus();
+  // Окно не перезагружается между показами — само перечитывает статус
+  // лампы только один раз, при первой загрузке страницы (justCreated), а
+  // дальше так и держит прежний текст "Включить/Выключить лампу", даже
+  // если лампу включили/выключили в это время где-то ещё. Досылаем сигнал
+  // на каждый повторный показ, чтобы надпись была актуальной.
+  if (!justCreated) trayMenuWin.webContents.send('traymenu:refresh');
 }
 
 function createTray() {
