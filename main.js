@@ -43,10 +43,11 @@ function createWindow() {
     height: 400, // стартовая высота, дальше окно подстраивается под контент само
     show: false,
     frame: false,
+    transparent: true, // иначе скруглённые углы #root ничем не отличить от фона — окно всё равно остаётся прямоугольным
     resizable: false,
     movable: false, // всплывающее окно у трея не должно двигаться мышкой
     skipTaskbar: true,
-    backgroundColor: '#0B0B0C',
+    backgroundColor: '#00000000',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,

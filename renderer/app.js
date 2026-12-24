@@ -316,8 +316,26 @@ window.lampApi.getAppVersion().then((v) => {
 // проверке. Теперь весь прогресс — прямо в этой кнопке и в строке версии,
 // без единого системного диалога; "перезапустить и установить" — тоже
 // просто повторное нажатие на ту же кнопку, когда она станет готова.
+// Кнопка в покое — просто квадратная иконка (см. .btn-sq в style.css), как и
+// у прошивки: сохраняем исходную разметку иконки, чтобы вернуть её после
+// busy-состояния, когда показываем текст (во время проверки/скачивания, у
+// иконки на 40px текст всё равно не влезет — на время статуса кнопка как
+// fwUploadBtn раздвигается классом .busy).
+const appUpdateIconHtml = el('appUpdateBtn').innerHTML;
 let appUpdateBusy = false;
 let appUpdateReadyToInstall = false;
+
+function setAppUpdateBtnIcon() {
+  const btn = el('appUpdateBtn');
+  clearBtnProgress(btn);
+  btn.classList.remove('busy');
+  btn.innerHTML = appUpdateIconHtml;
+}
+function setAppUpdateBtnText(text) {
+  const btn = el('appUpdateBtn');
+  btn.classList.add('busy');
+  btn.textContent = text;
+}
 
 el('appUpdateBtn').addEventListener('click', async () => {
   if (appUpdateReadyToInstall) {
@@ -327,7 +345,7 @@ el('appUpdateBtn').addEventListener('click', async () => {
   if (appUpdateBusy) return;
   appUpdateBusy = true;
   setAppVersionStatus('Проверяю...');
-  el('appUpdateBtn').textContent = 'Проверяю...';
+  setAppUpdateBtnText('Проверяю...');
   await window.lampApi.checkForAppUpdate();
 });
 
@@ -335,32 +353,30 @@ window.lampApi.onAppUpdateStage((s = {}) => {
   const btn = el('appUpdateBtn');
   if (s.stage === 'checking') {
     appUpdateBusy = true;
-    btn.textContent = 'Проверяю...';
+    setAppUpdateBtnText('Проверяю...');
     setAppVersionStatus('Проверяю...');
   } else if (s.stage === 'not-packaged') {
     appUpdateBusy = false;
-    clearBtnProgress(btn);
-    btn.textContent = 'Проверить обновление';
+    setAppUpdateBtnIcon();
     setAppVersionStatus('Доступно только в установленной версии', 4000);
   } else if (s.stage === 'not-available') {
     appUpdateBusy = false;
-    clearBtnProgress(btn);
-    btn.textContent = 'Проверить обновление';
+    setAppUpdateBtnIcon();
     setAppVersionStatus('У вас уже последняя версия', 4000);
   } else if (s.stage === 'error') {
     appUpdateBusy = false;
-    clearBtnProgress(btn);
-    btn.textContent = 'Проверить обновление';
+    setAppUpdateBtnIcon();
     setAppVersionStatus('Не получилось: ' + (s.error || 'неизвестная ошибка'), 4000);
   } else if (s.stage === 'downloading') {
     appUpdateBusy = true;
+    btn.classList.add('busy');
     setBtnProgress(btn, 'Скачиваю', typeof s.percent === 'number' ? s.percent : undefined);
     setAppVersionStatus(s.version ? ('Версия ' + s.version) : 'Скачиваю...');
   } else if (s.stage === 'ready') {
     appUpdateBusy = false;
     appUpdateReadyToInstall = true;
     clearBtnProgress(btn);
-    btn.textContent = 'Перезапустить и установить';
+    setAppUpdateBtnText('Перезапустить и установить');
     setAppVersionStatus(s.version ? ('Готово — версия ' + s.version) : 'Готово', 4000);
   }
 });
@@ -406,16 +422,23 @@ window.lampApi.onOtaStage(({ stage, percent } = {}) => {
   else if (stage === 'verifying') setBtnProgress(fwActiveBtn, 'Проверяю...', undefined);
 });
 
+// fwGithubBtn — тоже просто квадратная иконка в покое (см. комментарий у
+// fwUploadIconHtml чуть ниже): сохраняем её разметку, чтобы вернуть после
+// busy-текста с процентом, который иконка 40px сама по себе не показывает.
+const fwGithubIconHtml = el('fwGithubBtn').innerHTML;
+
 el('fwGithubBtn').addEventListener('click', async () => {
   if (fwBusy || !state.online) return;
   fwBusy = true;
   fwActiveBtn = el('fwGithubBtn');
+  fwActiveBtn.classList.add('busy');
   setFwStatus('');
   fwActiveBtn.textContent = 'Проверяю версию...';
   const r = await window.lampApi.updateFirmwareFromGithub();
   fwBusy = false;
   clearBtnProgress(fwActiveBtn);
-  fwActiveBtn.textContent = 'Обновить';
+  fwActiveBtn.classList.remove('busy');
+  fwActiveBtn.innerHTML = fwGithubIconHtml;
   fwActiveBtn = null;
   if (r.ok && r.upToDate) {
     setFwStatus(`На лампе уже последняя версия (${r.version})`);
@@ -710,11 +733,15 @@ async function runSetup3() {
 el('s3DoneBtn').addEventListener('click', (e) => { e.preventDefault(); showSetupView('view-main'); });
 
 // ----- HomeKit-код в настройках (для повторного добавления в «Дом») -----
+// Код HomeKit — 8 цифр (обычно печатается как XXX-XX-XXX), но на этом
+// экране показываем их двумя ровными блоками по 4 цифры с тире между ними
+// (см. .hk-digits-pair в style.css) — так попросили сделать визуально.
 async function loadDeviceHomeKitQr() {
   const qr = await window.lampApi.getHomeKitQr();
   if (!qr) return;
-  const parts = qr.code.split('-');
-  el('deviceHkDigits').innerHTML = parts.map((p) => `<span>${p}</span>`).join('');
+  const digits = qr.code.replace(/-/g, '');
+  const dash = '<span class="hk-dash" aria-hidden="true"><svg width="10" height="10" viewBox="0 0 10 10"><rect x="0.9" y="4.1" width="8.2" height="1.8" rx="0.9" fill="currentColor"></rect></svg></span>';
+  el('deviceHkDigits').innerHTML = `<span>${digits.slice(0, 4)}</span>${dash}<span>${digits.slice(4, 8)}</span>`;
   el('deviceHkQr').innerHTML = qr.svg;
 }
 
