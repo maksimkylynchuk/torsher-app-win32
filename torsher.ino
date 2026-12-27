@@ -1160,6 +1160,15 @@ void wifiBegin(const char *ssid, const char *pwd) {
   // батарейки, так что экономить тут нечего, зато torsher.local будет находиться
   // быстро и стабильно.
   WiFi.setSleep(false);
+  // iPhone и Mac (Bonjour) при резолве "torsher.local" обычно предпочитают
+  // ответ по IPv6 (link-local, fe80::...), а не по IPv4 — и если ESP32
+  // отвечает на mDNS-запрос только по IPv4, часть Apple-устройств решает,
+  // что имя "не резолвится", хотя сам ответ пришёл. На Windows это не
+  // мешает (он резолвит "torsher" отдельно через свой NetBIOS, выше), а вот
+  // с Mac/iPhone именно это и объясняло нестабильность "torsher.local": по
+  // IP заходит всегда, а по имени — через раз. Включаем IPv6 на STA, чтобы
+  // mDNS-ответчик мог отвечать и по нему тоже.
+  WiFi.STA.enableIPv6(true);
 }
 
 void setup() {
