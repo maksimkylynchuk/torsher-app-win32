@@ -289,8 +289,6 @@ el('backBtn').addEventListener('click', () => {
 // ----- Экран настроек -----
 async function refreshDeviceScreen() {
   el('fwVersion').textContent = state.fw || '—';
-  el('wifiSsid').textContent = state.online ? (state.ssid || 'Подключено') : 'Нет связи';
-  el('wifiIp').textContent = state.online ? (state.ip || '') : '';
 
   const autostart = await window.lampApi.getAutostart();
   el('autoSwitch').classList.toggle('on', autostart);
@@ -642,7 +640,6 @@ async function runSetup1({ fresh = false } = {}) {
   tryOnce();
 }
 
-el('changeNetBtn').addEventListener('click', () => runSetup1({ fresh: true }));
 el('setup1BackBtn').addEventListener('click', () => { stopSetupPoll(); showSetupView('view-device'); });
 el('s1ContinueBtn').addEventListener('click', (e) => { e.preventDefault(); stopSetupPoll(); runSetup2(); });
 

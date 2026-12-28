@@ -82,26 +82,6 @@
       </div>
     </div>
 
-    <!-- Строка Wi-Fi временно скрыта по просьбе Максима (23.12), сама разметка
-         и логика (wifiSsid/wifiIp/changeNetBtn) оставлены нетронутыми, чтобы
-         вернуть на место одной правкой, когда понадобится. -->
-    <div class="card settings-card" id="wifiCard" style="display:none">
-      <span class="section-title">Wi-Fi</span>
-      <div class="wifi-row">
-        <div class="wifi-info">
-          <span class="wifi-ssid" id="wifiSsid">—</span>
-          <span class="wifi-ip" id="wifiIp">—</span>
-        </div>
-        <svg role="img" aria-label="Сигнал" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round">
-          <path d="M2 8.5a15 15 0 0 1 20 0" stroke="var(--line)"></path>
-          <path d="M5 12.5a10 10 0 0 1 14 0" stroke="var(--text)"></path>
-          <path d="M8.5 16a5 5 0 0 1 7 0" stroke="var(--text)"></path>
-          <circle cx="12" cy="19.5" r="1.2" fill="var(--text)" stroke="none"></circle>
-        </svg>
-      </div>
-      <button class="btn-wide tile compact" id="changeNetBtn">Сменить сеть</button>
-    </div>
-
     <div class="card settings-card">
       <span class="section-title">Обновление</span>
 
@@ -131,10 +111,6 @@
       </div>
     </div>
 
-    <!-- Пока неактивна: нет протокола восстановления заводских настроек на
-         стороне прошивки/HomeKit-пары — кнопка только на месте, честно
-         задизейблена, чтобы не делать вид, что действие уже работает. -->
-    <button class="btn-wide tile compact" id="factoryResetBtn" disabled title="Пока недоступно — нужен сброс со стороны лампы/HomeKit, его ещё нет" style="width:100%">Сбросить к заводским настройкам</button>
   </section>
 
   <!-- ===== Экран-инструкция (для телефона, когда на ПК нет Wi-Fi-адаптера) ===== -->
