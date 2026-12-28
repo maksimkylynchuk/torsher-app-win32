@@ -177,7 +177,7 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.21.28";
+const char *FW_VERSION = "1.21.29";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
 
 // Часовой пояс для записей журнала (POSIX TZ, с учётом перехода на летнее
@@ -770,7 +770,7 @@ void apiOtaComplete() {
 void apiOptions() {
   apiCors();
   httpApi.sendHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  httpApi.sendHeader("Access-Control-Allow-Headers", "Content-Type");
+  httpApi.sendHeader("Access-Control-Allow-Headers", "Content-Type, X-Torsher-Source");
   httpApi.send(204);
 }
 
