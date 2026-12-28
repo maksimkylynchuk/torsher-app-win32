@@ -15,7 +15,13 @@ const KELVIN_LABELS = ['2700K', '3500K', '4500K', '6500K'];
 // меняется линейно, но положение на шкале (в %) считается от равных долей,
 // а не от реальных кельвинов.
 const KELVIN_POS = [0, 100 / 3, 200 / 3, 100];
-const MAGNET_PCT = 6; // ширина "магнитной" зоны вокруг точки, в % шкалы
+// Раньше ширина магнитной зоны задавалась в % шкалы (MAGNET_PCT), но шкала
+// разбита на отрезки разной "ширины" в кельвинах (800K/1000K/2000K), так что
+// одна и та же величина в % давала очень разный магнит в кельвинах: у 3500K
+// магнитило от ~3350 (на 150K), а у 4500K — почти вдвое шире. Попросили
+// сделать магнит одинаковым везде и в 2 раза уже — считаем теперь прямо в
+// кельвинах (d уже в кельвинах — см. nearestPreset), по 50K в каждую сторону.
+const MAGNET_KELVIN = 50; // ширина "магнитной" зоны вокруг точки, в кельвинах, с каждой стороны
 
 let state = { online: false, on: false, bright: 75, kelvin: 4500, fw: null };
 let pendingSet = null, pendingTimer = null, sendingSet = false;
@@ -249,7 +255,7 @@ el('tp').addEventListener('input', (e) => {
   const { preset, d } = nearestPreset(rawKelvin);
   const presetPct = kelvinToPct(preset);
   let finalKelvin = rawKelvin;
-  if (Math.abs(rawPct - presetPct) <= MAGNET_PCT) {
+  if (d <= MAGNET_KELVIN) {
     e.target.value = Math.round(presetPct); // визуально "прилипает"
     finalKelvin = preset;
   }
