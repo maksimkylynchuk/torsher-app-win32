@@ -177,7 +177,7 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.21.18";
+const char *FW_VERSION = "1.21.19";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
 
 // Часовой пояс для записей журнала (POSIX TZ, с учётом перехода на летнее
@@ -1080,7 +1080,7 @@ document.getElementById('fwCheckBtn').addEventListener('click', function(){
         btn.disabled = false;
         return;
       }
-      statusEl.textContent = 'Найдена версия ' + j.version + ' — скачиваю и устанавливаю, лампа перезагрузится сама...';
+      statusEl.textContent = 'Найдена версия ' + j.version + ' — скачиваю, устанавливаю. Лампа выключится на время обновления и включится сама, когда закончит.';
       fetch(API + '/api/update/run', { method:'POST' }).catch(function(){});
       // Дальше лампа перезагрузится сама — дожидаться ответа не нужно,
       // кнопку оставляем выключенной, чтобы не нажали дважды подряд.

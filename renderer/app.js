@@ -108,6 +108,7 @@ function renderKelvinScale() {
     label.addEventListener('click', () => {
       el('tp').value = Math.round(kelvinToPct(presetKelvin));
       state.kelvin = presetKelvin;
+      kelvinGuardUntil = Date.now() + 1500;
       render();
       queueSet({ kelvin: state.kelvin });
     });
@@ -214,6 +215,13 @@ async function flushPendingSet() {
 }
 
 let onGuardUntil = 0; // пока не истекло — не даём опросу статуса перетирать state.on
+// Та же защита нужна была и ползункам: опрос статуса идёт раз в секунду и
+// может застать лампу ещё за применением только что отправленной команды —
+// тогда он на долю секунды возвращал ползунок на старое значение, и было
+// видно некрасивый "прыжок туда-обратно". До этого защищали только во
+// время самого перетаскивания (tpDragging/brDragging) — но один клик по
+// шкале тоже шлёт команду и тоже попадал в это окно уже ПОСЛЕ отпускания.
+let kelvinGuardUntil = 0, brightGuardUntil = 0;
 
 el('powerBtn').addEventListener('click', () => {
   if (!state.online) return;
@@ -233,6 +241,7 @@ window.addEventListener('pointercancel', () => { brDragging = false; tpDragging 
 
 el('br').addEventListener('input', (e) => {
   state.bright = +e.target.value;
+  brightGuardUntil = Date.now() + 1500;
   render();
   // render() намеренно не трогает --p, пока ползунок в фокусе (см. комментарий
   // там) — это защита от того, что опрос статуса собьёт полоску во время
@@ -243,15 +252,24 @@ el('br').addEventListener('input', (e) => {
   queueSet({ bright: state.bright });
 });
 
-// Раньше при перетаскивании ползунок ещё и "магнитился" к ближайшей из 4
-// опорных точек — попросили убрать: мешало точно остановиться где-то
-// между точками, не хватало контроля. Теперь при перетаскивании ползунок
-// просто плавно идёт туда, где палец/курсор — без доворота к точке. Самой
-// точки теперь можно достичь напрямую — кликом по подписи под шкалой
-// (см. renderKelvinScale выше).
+// Магнит при перетаскивании убирали совсем (мешал точному контролю), но
+// без него почти невозможно попасть РОВНО на 3500/4500 — у них, в отличие
+// от краёв шкалы (2700/6500), нет физического упора, который помогал бы
+// остановиться именно там. Возвращаем магнит, но маленький — границы
+// сильно уже, чем были, просто чтобы точку можно было нащупать, не отбирая
+// контроль на промежутке между точками. Точный прыжок на точку по-прежнему
+// доступен и напрямую — кликом по её подписи под шкалой.
+const KELVIN_SNAP = 15; // кельвинов в каждую сторону от опорной точки
 el('tp').addEventListener('input', (e) => {
   const rawPct = +e.target.value;
-  state.kelvin = pctToKelvin(rawPct);
+  const rawKelvin = pctToKelvin(rawPct);
+  let snapped = rawKelvin;
+  for (const p of KELVIN_PRESETS) {
+    if (Math.abs(rawKelvin - p) <= KELVIN_SNAP) { snapped = p; break; }
+  }
+  if (snapped !== rawKelvin) e.target.value = Math.round(kelvinToPct(snapped));
+  state.kelvin = snapped;
+  kelvinGuardUntil = Date.now() + 1500;
   render();
   queueSet({ kelvin: state.kelvin });
 });
@@ -753,8 +771,8 @@ window.lampApi.onStatus((status) => {
     // короткое время после клика не даём серверному значению перетирать то,
     // что только что нажали сами, пока лампа не подтвердит именно его.
     if (Date.now() > onGuardUntil || status.on === state.on) state.on = status.on;
-    state.bright = status.bright;
-    state.kelvin = status.kelvin || state.kelvin;
+    if (Date.now() > brightGuardUntil) state.bright = status.bright;
+    if (Date.now() > kelvinGuardUntil) state.kelvin = status.kelvin || state.kelvin;
     state.fw = status.fw || state.fw;
     state.ip = status.ip || status.ip;
     state.ssid = status.ssid || state.ssid;
