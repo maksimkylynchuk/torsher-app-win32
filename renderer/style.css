@@ -214,7 +214,7 @@ input[type=range]:disabled::-moz-range-thumb { background: var(--muted); }
    шкале выше (см. renderKelvinScale), иначе на крайних точках (2700K/6500K)
    она уезжает в сторону от кружка, как было раньше. */
 .kelvin-tick { position: absolute; top: 0; width: 2px; height: 6px; border-radius: 1px; background: var(--line); transform: translateX(-50%); }
-.kelvin-text { position: absolute; top: 9px; font-size: 11px; color: var(--muted); white-space: nowrap; }
+.kelvin-text { position: absolute; top: 9px; font-size: 11px; color: var(--muted); white-space: nowrap; cursor: pointer; }
 
 .section-title { font-size: 14px; font-weight: 600; }
 

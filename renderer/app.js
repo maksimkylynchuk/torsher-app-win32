@@ -15,13 +15,9 @@ const KELVIN_LABELS = ['2700K', '3500K', '4500K', '6500K'];
 // меняется линейно, но положение на шкале (в %) считается от равных долей,
 // а не от реальных кельвинов.
 const KELVIN_POS = [0, 100 / 3, 200 / 3, 100];
-// Раньше ширина магнитной зоны задавалась в % шкалы (MAGNET_PCT), но шкала
-// разбита на отрезки разной "ширины" в кельвинах (800K/1000K/2000K), так что
-// одна и та же величина в % давала очень разный магнит в кельвинах: у 3500K
-// магнитило от ~3350 (на 150K), а у 4500K — почти вдвое шире. Попросили
-// сделать магнит одинаковым везде и в 2 раза уже — считаем теперь прямо в
-// кельвинах (d уже в кельвинах — см. nearestPreset), по 50K в каждую сторону.
-const MAGNET_KELVIN = 50; // ширина "магнитной" зоны вокруг точки, в кельвинах, с каждой стороны
+// Магнита при перетаскивании больше нет (мешал точному контролю — см.
+// комментарий у обработчика 'input' ниже): к опорной точке теперь попадают
+// кликом по подписи под шкалой, а не "доворотом" ползунка.
 
 let state = { online: false, on: false, bright: 75, kelvin: 4500, fw: null };
 let pendingSet = null, pendingTimer = null, sendingSet = false;
@@ -49,11 +45,6 @@ function pctToKelvin(p) {
   while (i < KELVIN_POS.length - 2 && p > KELVIN_POS[i + 1]) i++;
   const t = (p - KELVIN_POS[i]) / (KELVIN_POS[i + 1] - KELVIN_POS[i]);
   return Math.round(KELVIN_PRESETS[i] + t * (KELVIN_PRESETS[i + 1] - KELVIN_PRESETS[i]));
-}
-function nearestPreset(k) {
-  let bi = 0, bd = Infinity;
-  KELVIN_PRESETS.forEach((pk, i) => { const d = Math.abs(k - pk); if (d < bd) { bd = d; bi = i; } });
-  return { i: bi, preset: KELVIN_PRESETS[bi], d: bd };
 }
 // Подсветка точки — только когда значение РОВНО на ней (реально
 // примагнитилось), а не просто "ближайшая" точка на шкале.
@@ -110,6 +101,16 @@ function renderKelvinScale() {
       label.style.left = centers[i];
       label.style.transform = 'translateX(-50%)';
     }
+    // Клик по подписи — ползунок прыгает прямо на эту точку (вместо
+    // магнита при перетаскивании, который попросили убрать: мешал точно
+    // попасть между точками).
+    const presetKelvin = KELVIN_PRESETS[i];
+    label.addEventListener('click', () => {
+      el('tp').value = Math.round(kelvinToPct(presetKelvin));
+      state.kelvin = presetKelvin;
+      render();
+      queueSet({ kelvin: state.kelvin });
+    });
     labelsWrap.appendChild(label);
   }
 }
@@ -242,24 +243,15 @@ el('br').addEventListener('input', (e) => {
   queueSet({ bright: state.bright });
 });
 
-// Ползунок "магнитится" к одной из 3 реальных точек: у лампы нет плавного
-// перехода между ними (это два включаемых/выключаемых канала светодиодов),
-// так что step=1 заставляет браузер сам прилипать к ближайшему паттерну
-// при перетаскивании — ровно нужный эффект.
-// Ползунок двигается плавно от 2700 до 6500K, но притягивается ("магнитится")
-// к одной из 4 опорных точек, когда палец/курсор оказывается рядом с ней —
-// как в оригинальном дизайне.
+// Раньше при перетаскивании ползунок ещё и "магнитился" к ближайшей из 4
+// опорных точек — попросили убрать: мешало точно остановиться где-то
+// между точками, не хватало контроля. Теперь при перетаскивании ползунок
+// просто плавно идёт туда, где палец/курсор — без доворота к точке. Самой
+// точки теперь можно достичь напрямую — кликом по подписи под шкалой
+// (см. renderKelvinScale выше).
 el('tp').addEventListener('input', (e) => {
   const rawPct = +e.target.value;
-  const rawKelvin = pctToKelvin(rawPct);
-  const { preset, d } = nearestPreset(rawKelvin);
-  const presetPct = kelvinToPct(preset);
-  let finalKelvin = rawKelvin;
-  if (d <= MAGNET_KELVIN) {
-    e.target.value = Math.round(presetPct); // визуально "прилипает"
-    finalKelvin = preset;
-  }
-  state.kelvin = finalKelvin;
+  state.kelvin = pctToKelvin(rawPct);
   render();
   queueSet({ kelvin: state.kelvin });
 });
