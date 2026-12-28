@@ -75,3 +75,23 @@ jobs:
           # префиксу тега "firmware-" (см. fetchLatestFirmwareAsset в lamp.js),
           # так что pre-release этому не мешает.
           prerelease: true
+
+      - name: Файл с номером версии (для проверки обновления самой лампой)
+        run: echo -n "${{ steps.ver.outputs.version }}" > version.txt
+
+      - name: Обновление "firmware-latest" (фиксированная ссылка для самой лампы)
+        # Сама лампа (torsher.ino, UPDATE_VERSION_URL/UPDATE_BIN_URL) не умеет
+        # перебирать все релизы через GitHub API, как это делает программа для
+        # Windows — у неё нет на это ни памяти, ни удобной JSON-библиотеки.
+        # Поэтому держим отдельный релиз с ПОСТОЯННЫМ тегом "firmware-latest":
+        # его файлы (version.txt и torsher.bin) при каждой сборке просто
+        # перезаписываются, и лампа всегда ходит по одной и той же неизменной
+        # ссылке вида .../releases/download/firmware-latest/torsher.bin.
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: firmware-latest
+          name: Прошивка торшера — последняя версия (для авто-проверки лампой)
+          files: |
+            torsher.bin
+            version.txt
+          prerelease: true

@@ -177,7 +177,7 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.21.9";
+const char *FW_VERSION = "1.21.10";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
 const int   API_PORT   = 8080;          // сюда стучится программа на компьютере
 // Отдельный предельно быстрый способ выключить лампу — один UDP-пакет без
@@ -197,8 +197,18 @@ const char *HK_PAIRING_CODE = "46637726";  // показывается как 46
 const char *HK_QR_SETUP_ID  = "TRSR";      // ровно 4 буквы/цифры
 const int   HK_CATEGORY     = 5;           // Category::Lighting в HAP-спецификации
 // Замени ИМЯ_НА_GITHUB на свой логин. Репозиторий должен быть публичным.
-const char *UPDATE_VERSION_URL = "https://raw.githubusercontent.com/ИМЯ_НА_GITHUB/torsher-fw/main/version.txt";
-const char *UPDATE_BIN_URL     = "https://github.com/ИМЯ_НА_GITHUB/torsher-fw/releases/latest/download/torsher.bin";
+// Раньше тут были адреса-заглушки ("ИМЯ_НА_GITHUB"), которые никогда не были
+// настоящими — самостоятельная проверка обновлений из интернета поэтому ни
+// разу реально не работала. Обычный .../releases/latest/download/... тут не
+// подходит: релизы прошивки специально публикуются как pre-release (чтобы не
+// мешать автообновлению самой программы для Windows, см. комментарий в
+// build-firmware.yml), а "latest" у GitHub означает только НЕ-pre-release.
+// Поэтому у сборки прошивки есть отдельный, не меняющий тег релиз
+// "firmware-latest" — его файлы (version.txt и torsher.bin) перезаписываются
+// при каждой сборке, и по ним можно обращаться постоянной, не меняющейся
+// ссылкой, без необходимости лампе самой разбирать GitHub API/JSON.
+const char *UPDATE_VERSION_URL = "https://github.com/maksimkylynchuk/torsher-app-win32/releases/download/firmware-latest/version.txt";
+const char *UPDATE_BIN_URL     = "https://github.com/maksimkylynchuk/torsher-app-win32/releases/download/firmware-latest/torsher.bin";
 const int   UPDATE_HOLD_MS     = 5000;   // держать кнопку 1 столько, чтобы запустить обновление
 
 // ====== ПИНЫ ======
@@ -810,6 +820,11 @@ p.note{font-size:12px;color:var(--muted);line-height:1.5;margin:0}
       <span class="val" id="fwVal">—</span>
     </div>
     <div style="margin-top:12px">
+      <button class="btn" id="fwCheckBtn">Проверить обновление из интернета</button>
+      <div class="status-line" id="fwCheckStatus"></div>
+    </div>
+    <div style="margin-top:16px;padding-top:16px;border-top:1px solid #2a2a2e">
+      <div class="label" style="margin-bottom:8px">Или вручную файлом (.bin)</div>
       <input type="file" id="fwFile" accept=".bin">
       <button class="btn" id="fwBtn">Загрузить и обновить</button>
       <div class="status-line" id="fwStatus"></div>
@@ -914,6 +929,30 @@ kelvinInput.addEventListener('input', function(){
 });
 kelvinInput.addEventListener('change', function(){
   sendSet({ kelvin: parseInt(this.value, 10) }).then(function(){ pendingKelvin = null; refresh(); });
+});
+
+document.getElementById('fwCheckBtn').addEventListener('click', function(){
+  var btn = this;
+  var statusEl = document.getElementById('fwCheckStatus');
+  btn.disabled = true;
+  statusEl.textContent = 'Проверяю на GitHub...';
+  fetch(API + '/api/update/check', { method:'POST' })
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      if (!j.available) {
+        statusEl.textContent = j.version ? ('Установлена последняя версия (' + j.version + ')') : 'Не удалось получить версию с сервера';
+        btn.disabled = false;
+        return;
+      }
+      statusEl.textContent = 'Найдена версия ' + j.version + ' — скачиваю и устанавливаю, лампа перезагрузится сама...';
+      fetch(API + '/api/update/run', { method:'POST' }).catch(function(){});
+      // Дальше лампа перезагрузится сама — дожидаться ответа не нужно,
+      // кнопку оставляем выключенной, чтобы не нажали дважды подряд.
+    })
+    .catch(function(){
+      statusEl.textContent = 'Не получилось связаться с лампой';
+      btn.disabled = false;
+    });
 });
 
 document.getElementById('fwBtn').addEventListener('click', function(){
