@@ -177,7 +177,7 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.21.29";
+const char *FW_VERSION = "1.21.30";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
 
 // Часовой пояс для записей журнала (POSIX TZ, с учётом перехода на летнее
@@ -1327,6 +1327,11 @@ void webUiHome() {
   logEvent("Веб-интерфейс: открыта страница управления (" + webUi.client().remoteIP().toString() + ")");
   String html = String(WEBUI_HTML_TEMPLATE);
   html.replace("__API_PORT__", String(API_PORT));
+  // Страница меняется с каждой прошивкой — запрещаем браузеру (и особенно
+  // встроенному вьюеру captive-портала на телефоне) кэшировать её вообще,
+  // иначе после обновления видна старая вёрстка, даже после "очистки кэша".
+  webUi.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
+  webUi.sendHeader("Pragma", "no-cache");
   webUi.send(200, "text/html", html);
 }
 
