@@ -140,7 +140,7 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.21.7";
+const char *FW_VERSION = "1.21.8";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
 const int   API_PORT   = 8080;          // сюда стучится программа на компьютере
 // Отдельный предельно быстрый способ выключить лампу — один UDP-пакет без
@@ -1219,7 +1219,18 @@ void setup() {
   homeSpan.setPairCallback([](boolean status) {
     logEvent(status ? "HomeKit: лампа привязана к «Дому»" : "HomeKit: лампа отвязана от «Дома»");
   });
-  homeSpan.begin(Category::Lighting, "Floor Lamp");
+  // НАЙДЕНА НАСТОЯЩАЯ ПРИЧИНА, почему torsher.local не резолвился ни на
+  // Mac, ни на iPhone (а IP и служба Wi-Fi-сканеров — видны): HomeSpan при
+  // первом подключении к Wi-Fi сам повторно вызывает MDNS.begin(), но уже
+  // СО СВОИМ именем — hostNameBase (по умолчанию, раз мы не передавали
+  // третий параметр в begin()) плюс 6 байт ID аксессуара, то есть что-то
+  // вроде "HomeSpan-AABBCCDDEEFF". Так как mDNS-хост на ESP32 общий на
+  // всё устройство, это молча ПЕРЕИМЕНОВЫВАЕТ лампу, затирая "torsher",
+  // который мы сами подняли чуть выше в setup(). Explicitly задаём и базу
+  // имени, и пустой суффикс — тогда повторный begin() внутри HomeSpan
+  // поднимет mDNS с тем же именем "torsher", что и было, без переименования.
+  homeSpan.setHostNameSuffix("");
+  homeSpan.begin(Category::Lighting, "Floor Lamp", MDNS_NAME);
 
   // Фиксированные код пары и Setup ID — см. комментарий у HK_PAIRING_CODE
   // выше. Вызываются ПОСЛЕ homeSpan.begin(): до этого момента NVS ещё не
