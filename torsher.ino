@@ -177,7 +177,7 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.21.11";
+const char *FW_VERSION = "1.21.12";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
 
 // Часовой пояс для записей журнала (POSIX TZ, с учётом перехода на летнее
@@ -454,10 +454,16 @@ struct Lamp : Service::LightBulb {
       return;
     }
 
-    // Пока качается — мигаем тёплым
-    httpUpdate.onProgress([this](int cur, int total) {
-      bool on = (millis() / 250) % 2;
-      setRaw(on ? 30 : 0, 0);
+    // Раньше тут мигали тёплым каждые 250мс как индикатор загрузки — но пока
+    // идёт запись во флеш, процессор занят и ровного мигания не получается,
+    // выходит дёрганое мерцание. Поэтому теперь просто гасим свет на время
+    // всей загрузки+установки (как обычное выключение — именно через
+    // setRaw, а не через power->setVal, чтобы не испортить сохранённое
+    // состояние "вкл/выкл", которое HomeSpan сам восстановит после
+    // перезагрузки), без мигания.
+    logEvent("Обновление: найдена версия " + serverVer + ", скачиваю и устанавливаю");
+    setRaw(0, 0);
+    httpUpdate.onProgress([](int cur, int total) {
       static int lastPct = -1;
       int pct = total > 0 ? cur * 100 / total : 0;
       if (pct / 10 != lastPct / 10) { lastPct = pct; Serial.printf("[ОБНОВЛЕНИЕ] %d%%\n", pct); }
@@ -797,7 +803,8 @@ h2{font-size:14px;font-weight:600;color:var(--text);margin:0 0 12px}
 .file-row{display:flex;align-items:center;gap:10px}
 .file-label{display:inline-flex;align-items:center;justify-content:center;height:36px;padding:0 14px;border-radius:10px;background:var(--tile);color:var(--text);font-size:13px;font-weight:600;cursor:pointer;flex-shrink:0}
 .file-name{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.status-line{font-size:12px;color:var(--muted);margin-top:6px;min-height:0}
+.status-line{font-size:12px;color:var(--muted);margin-top:6px}
+.status-line:empty{margin-top:0}
 .hk-code-row{display:flex;align-items:center;gap:0}
 .hk-code-tile{flex:1;height:40px;border-radius:8px;background:var(--tile);display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;letter-spacing:1px}
 .hk-code-dash{color:var(--muted);padding:0 10px;display:flex;align-items:center;flex-shrink:0}
