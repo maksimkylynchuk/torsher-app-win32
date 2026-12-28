@@ -177,7 +177,7 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.21.20";
+const char *FW_VERSION = "1.21.21";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
 
 // Часовой пояс для записей журнала (POSIX TZ, с учётом перехода на летнее
@@ -773,7 +773,7 @@ const char *WEBUI_HTML_TEMPLATE = R"HTMLPAGE(<!doctype html>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'%3E%3Crect width='96' height='96' rx='22' fill='%230B0B0C'/%3E%3Cg fill='none' stroke='%23F5D547' stroke-width='8' stroke-linecap='round' stroke-linejoin='round' transform='translate%28-13,0%29'%3E%3Cpath d='M48 36V90'/%3E%3Cpath d='M48 35.5L43.2049 32.9883C33.6384 27.9773 37.2005 13.5 48 13.5'/%3E%3Cpath d='M36 90H60'/%3E%3Crect x='48' y='7' width='41' height='12' rx='6'/%3E%3C/g%3E%3C/svg%3E">
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-:root{--bg:#0B0B0C;--card:#161618;--tile:#202023;--accent:#F5D547;--text:#F4F4F5;--muted:#8D8D93;--online:#4ADE80;--offline:#5A5A60}
+:root{--bg:#0B0B0C;--card:#161618;--tile:#202023;--accent:#F5D547;--text:#F4F4F5;--muted:#8D8D93;--online:#4ADE80;--offline:#F25555}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,'Segoe UI',sans-serif;-webkit-font-smoothing:antialiased}
 .wrap{max-width:420px;margin:0 auto;padding:22px 18px 40px}
@@ -853,7 +853,6 @@ p.note{font-size:12px;color:var(--muted);line-height:1.5;margin:0}
     <div class="icon-circle"><svg width="20" height="20" viewBox="0 0 96 96" fill="none" stroke="#F5D547" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"><g transform="translate(-13,0)"><path d="M48 36V90"></path><path d="M48 35.5L43.2049 32.9883C33.6384 27.9773 37.2005 13.5 48 13.5"></path><path d="M36 90H60"></path><rect x="48" y="7" width="41" height="12" rx="6"></rect></g></svg></div>
     <h1>Торшер<span class="dot" id="dot"></span></h1>
   </div>
-  <p class="note" id="netLine" style="margin:-6px 0 14px;display:none"></p>
 
   <div class="card card-center">
     <div class="row">
@@ -968,7 +967,6 @@ var applyStatus = function(s){
     document.getElementById('kelvinVal').textContent = s.kelvin + ' K';
   }
   document.getElementById('fwVal').textContent = s.fw || '—';
-  document.getElementById('netLine').style.display = 'none';
   document.getElementById('wifiCurrentSsid').textContent = s.ssid || 'нет подключения';
   document.getElementById('wifiCurrentIp').textContent = s.ssid ? s.ip : '—';
   if (pendingTz === null && s.tz) {
@@ -982,10 +980,7 @@ var refresh = function(){
   fetch(API + '/api/status').then(function(r){ return r.json(); }).then(function(s){
     setDot(true); applyStatus(s);
   }).catch(function(){
-    setDot(false);
-    var el = document.getElementById('netLine');
-    el.textContent = 'Нет связи со страницей лампы';
-    el.style.display = 'block';
+    setDot(false); // без связи — точка сама становится красной, отдельный текст больше не нужен
   });
 };
 
