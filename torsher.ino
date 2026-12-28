@@ -177,7 +177,7 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.21.25";
+const char *FW_VERSION = "1.21.26";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
 
 // Часовой пояс для записей журнала (POSIX TZ, с учётом перехода на летнее
@@ -643,7 +643,8 @@ void apiSet() {
   if (!g_lamp) { httpApi.send(503, "application/json", "{\"error\":\"not ready\"}"); return; }
   String body = httpApi.arg("plain");
 
-  String apiSrc = "программа/веб-страница (" + httpApi.client().remoteIP().toString() + ")";
+  String apiSrcName = httpApi.header("X-Torsher-Source") == "web" ? "веб-страница лампы" : "программа для Windows";
+  String apiSrc = apiSrcName + " (" + httpApi.client().remoteIP().toString() + ")";
   if (body.indexOf("\"on\":true") >= 0)  { g_lastPowerReason = apiSrc; g_lamp->power->setVal(true); }
   if (body.indexOf("\"on\":false") >= 0) { g_lastPowerReason = apiSrc; g_lamp->power->setVal(false); }
 
@@ -827,10 +828,10 @@ h2{font-size:14px;font-weight:600;color:var(--text);margin:0 0 12px}
 /* Дата и время — две отдельные "таблетки" в одну строку, сам текст записи —
    отдельной строкой под ними, с обычным переносом (вторая строка текста
    начинается с того же левого края, что и первая, а не из-под даты/времени). */
-.log-row{display:flex;align-items:flex-start;gap:8px}
-.log-meta{display:flex;gap:6px;flex-shrink:0}
+.log-row{display:grid;grid-template-columns:auto 1fr;align-items:start;gap:8px}
+.log-meta{display:flex;gap:6px}
 .log-meta span{background:var(--card);color:var(--muted);font-size:11px;border-radius:6px;padding:2px 6px;white-space:nowrap}
-.log-msg{flex:1;min-width:0}
+.log-msg{min-width:0}
 @media (min-width:860px){
   /* Телефон / узкий экран — карточки идут лентой вниз, как обычная веб-
      страница. Экран шире (открыли на ПК) — сами карточки выстраиваются
@@ -1014,7 +1015,7 @@ var refresh = function(){
 };
 
 var sendSet = function(body){
-  return fetch(API + '/api/set', { method:'POST', headers:{'Content-Type':'text/plain'}, body: JSON.stringify(body) });
+  return fetch(API + '/api/set', { method:'POST', headers:{'Content-Type':'text/plain','X-Torsher-Source':'web'}, body: JSON.stringify(body) });
 };
 
 document.getElementById('powerSwitch').addEventListener('click', function(){
@@ -1537,6 +1538,15 @@ void setup() {
   g_lamp = lamp;
 
   // mDNS и его http-службы уже подняты выше, до homeSpan.begin() — см. комментарий там.
+  // Нужно явно подписаться на этот заголовок — иначе httpApi.header() ниже
+  // всегда будет возвращать пустую строку, даже если браузер/программа его
+  // прислали. По нему отличаем, кто именно прислал команду: программа для
+  // Windows или собственная веб-страница лампы (см. apiSet/apiSrcLabel) —
+  // с одного и того же ПК у них может быть один и тот же IP, так что по
+  // IP отличить их нельзя, только по этому заголовку.
+  const char *apiHeaderKeys[] = {"X-Torsher-Source"};
+  httpApi.collectHeaders(apiHeaderKeys, 1);
+
   httpApi.on("/api/log", HTTP_GET, []() {
     apiCors();
     File f = LittleFS.open(LOG_PATH, "r");

@@ -205,7 +205,11 @@ async function setState(partial) {
       const res = await withTimeout((signal) =>
         fetch(`${baseUrl(host)}/api/set`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          // По этому заголовку лампа в журнале отличает команды от программы
+          // от команд с её же собственной веб-страницы (см. torsher.ino,
+          // apiSet) — IP тут не поможет, у программы и браузера на одном ПК
+          // он может быть одинаковый.
+          headers: { 'Content-Type': 'application/json', 'X-Torsher-Source': 'app' },
           body: JSON.stringify(partial),
           signal
         })
