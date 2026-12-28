@@ -177,7 +177,7 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.21.27";
+const char *FW_VERSION = "1.21.28";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
 
 // Часовой пояс для записей журнала (POSIX TZ, с учётом перехода на летнее
@@ -1069,10 +1069,10 @@ var applyStatus = function(s){
     var inner = document.getElementById('wifiArcInner');
     var mid = document.getElementById('wifiArcMid');
     var outer = document.getElementById('wifiArcOuter');
-    dot.setAttribute('fill', level >= 1 ? 'var(--online)' : 'var(--muted)');
-    inner.setAttribute('stroke', level >= 2 ? 'var(--online)' : 'var(--muted)');
-    mid.setAttribute('stroke', level >= 3 ? 'var(--online)' : 'var(--muted)');
-    outer.setAttribute('stroke', level >= 4 ? 'var(--online)' : 'var(--muted)');
+    dot.setAttribute('fill', level >= 1 ? 'var(--text)' : 'var(--muted)');
+    inner.setAttribute('stroke', level >= 2 ? 'var(--text)' : 'var(--muted)');
+    mid.setAttribute('stroke', level >= 3 ? 'var(--text)' : 'var(--muted)');
+    outer.setAttribute('stroke', level >= 4 ? 'var(--text)' : 'var(--muted)');
   })();
   if (pendingTz === null && s.tz) {
     var tzSel = document.getElementById('tzSelect');
