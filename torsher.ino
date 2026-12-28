@@ -177,7 +177,7 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.21.15";
+const char *FW_VERSION = "1.21.16";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
 
 // Часовой пояс для записей журнала (POSIX TZ, с учётом перехода на летнее
@@ -798,6 +798,7 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:10px;ba
 h2{font-size:14px;font-weight:600;color:var(--text);margin:0 0 12px}
 .btn{display:block;width:100%;height:48px;border:none;border-radius:14px;background:var(--accent);color:#0B0B0C;font-size:14px;font-weight:700;cursor:pointer;margin-top:8px}
 .btn.btn-bottom{margin-top:auto}
+.card-center{justify-content:center}
 .btn:disabled{opacity:.5;cursor:default}
 .select{background:var(--tile);color:var(--text);border:none;border-radius:10px;height:36px;padding:0 10px;font-size:13px;font-family:inherit;max-width:60%}
 .file-native{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
@@ -849,7 +850,7 @@ p.note{font-size:12px;color:var(--muted);line-height:1.5;margin:0}
   </div>
   <p class="note" id="netLine" style="margin:-6px 0 14px;display:none"></p>
 
-  <div class="card">
+  <div class="card card-center">
     <div class="row">
       <span class="label">Питание</span>
       <button class="switch" id="powerSwitch" aria-label="Включить или выключить"><span class="knob"></span></button>
@@ -907,7 +908,7 @@ p.note{font-size:12px;color:var(--muted);line-height:1.5;margin:0}
     <div class="status-line" id="wifiForgetStatus"></div>
   </div>
 
-  <div class="card">
+  <div class="card card-center">
     <h2>Добавить в Apple «Дом»</h2>
     <div class="hk-row">
       <div class="hk-qr"><img id="hkQr" alt="QR-код HomeKit"></div>
@@ -937,7 +938,7 @@ p.note{font-size:12px;color:var(--muted);line-height:1.5;margin:0}
       <option value="CET-1CEST,M3.5.0,M10.5.0/3">Берлин, Варшава</option>
       <option value="UTC0">UTC (без перевода времени)</option>
     </select>
-    <button class="btn" id="tzSetBtn" style="margin-top:0">Задать</button>
+    <button class="btn btn-bottom" id="tzSetBtn">Задать</button>
     <div class="status-line" id="tzStatus"></div>
   </div>
 </div>
