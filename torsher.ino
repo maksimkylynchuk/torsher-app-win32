@@ -177,7 +177,7 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.21.21";
+const char *FW_VERSION = "1.21.22";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
 
 // Часовой пояс для записей журнала (POSIX TZ, с учётом перехода на летнее
@@ -777,7 +777,7 @@ const char *WEBUI_HTML_TEMPLATE = R"HTMLPAGE(<!doctype html>
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,'Segoe UI',sans-serif;-webkit-font-smoothing:antialiased}
 .wrap{max-width:420px;margin:0 auto;padding:22px 18px 40px}
-.hdr{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+.hdr{display:flex;align-items:center;gap:12px;margin-bottom:22px}
 .icon-circle{width:44px;height:44px;border-radius:22px;background:var(--card);display:flex;align-items:center;justify-content:center;flex-shrink:0}
 .hdr h1{display:flex;align-items:center;gap:8px;font-size:18px;font-weight:700;margin:0}
 .dot{width:9px;height:9px;border-radius:5px;background:var(--offline);flex-shrink:0}
@@ -826,8 +826,10 @@ h2{font-size:14px;font-weight:600;color:var(--text);margin:0 0 12px}
 /* Дата и время — две отдельные "таблетки" в одну строку, сам текст записи —
    отдельной строкой под ними, с обычным переносом (вторая строка текста
    начинается с того же левого края, что и первая, а не из-под даты/времени). */
-.log-meta{display:flex;gap:6px;margin-bottom:5px}
-.log-meta span{background:var(--card);color:var(--muted);font-size:11px;border-radius:6px;padding:2px 6px}
+.log-row{display:flex;align-items:flex-start;gap:8px}
+.log-meta{display:flex;gap:6px;flex-shrink:0}
+.log-meta span{background:var(--card);color:var(--muted);font-size:11px;border-radius:6px;padding:2px 6px;white-space:nowrap}
+.log-msg{flex:1;min-width:0}
 @media (min-width:860px){
   /* Телефон / узкий экран — карточки идут лентой вниз, как обычная веб-
      страница. Экран шире (открыли на ПК) — сами карточки выстраиваются
@@ -1151,7 +1153,7 @@ var loadLog = function(){
         var time = m ? m[2] : '';
         var msg = escapeHtml(m ? m[3] : line);
         var meta = (date || time) ? '<div class="log-meta">' + (date ? '<span>' + escapeHtml(date) + '</span>' : '') + (time ? '<span>' + escapeHtml(time) + '</span>' : '') + '</div>' : '';
-        return '<div class="log-tile">' + meta + '<div>' + msg + '</div></div>';
+        return '<div class="log-tile"><div class="log-row">' + meta + '<div class="log-msg">' + msg + '</div></div></div>';
       }).join('');
       if (wasAtBottom) box.scrollTop = box.scrollHeight;
     })
