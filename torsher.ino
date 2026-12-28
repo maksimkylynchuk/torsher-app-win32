@@ -177,7 +177,7 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.21.23";
+const char *FW_VERSION = "1.21.24";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
 
 // Часовой пояс для записей журнала (POSIX TZ, с учётом перехода на летнее
@@ -631,6 +631,7 @@ void apiStatus() {
                 ",\"fw\":\"" + FW_VERSION + "\"" +
                 ",\"ip\":\"" + WiFi.localIP().toString() + "\"" +
                 ",\"ssid\":\"" + WiFi.SSID() + "\"" +
+                ",\"rssi\":" + String(WiFi.status() == WL_CONNECTED ? WiFi.RSSI() : -100) +
                 ",\"tz\":\"" + getStoredTz() + "\"}";
   httpApi.send(200, "application/json", json);
 }
@@ -844,9 +845,16 @@ h2{font-size:14px;font-weight:600;color:var(--text);margin:0 0 12px}
 .code{font-family:'SF Mono',Consolas,monospace;font-size:22px;font-weight:700;letter-spacing:.06em;text-align:center;margin:4px 0 12px;color:var(--accent)}
 p.note{font-size:12px;color:var(--muted);line-height:1.5;margin:0}
 .wifi-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.wifi-info{display:flex;flex-direction:column;gap:2px;min-width:0;background:var(--tile);border-radius:8px;padding:6px 10px}
+.wifi-info{flex:1 1 auto;display:flex;flex-direction:column;gap:2px;min-width:0;background:var(--tile);border-radius:8px;padding:6px 10px}
 .wifi-info .n{font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wifi-info .i{font-size:12px;color:var(--muted)}
+.wifi-signal{flex-shrink:0;display:flex;align-items:flex-end;gap:3px;height:20px;padding:0 2px}
+.wifi-signal .bar{width:4px;background:var(--muted);border-radius:2px;opacity:.3}
+.wifi-signal .bar.b1{height:35%}
+.wifi-signal .bar.b2{height:55%}
+.wifi-signal .bar.b3{height:77%}
+.wifi-signal .bar.b4{height:100%}
+.wifi-signal .bar.lit{background:var(--online);opacity:1}
 </style>
 </head>
 <body>
@@ -902,12 +910,12 @@ p.note{font-size:12px;color:var(--muted);line-height:1.5;margin:0}
         <span class="n" id="wifiCurrentSsid">—</span>
         <span class="i" id="wifiCurrentIp">—</span>
       </div>
-      <svg role="img" aria-label="Сигнал" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round">
-        <path d="M2 8.5a15 15 0 0 1 20 0" stroke="var(--muted)"></path>
-        <path d="M5 12.5a10 10 0 0 1 14 0" stroke="var(--text)"></path>
-        <path d="M8.5 16a5 5 0 0 1 7 0" stroke="var(--text)"></path>
-        <circle cx="12" cy="19.5" r="1.2" fill="var(--text)" stroke="none"></circle>
-      </svg>
+      <div class="wifi-signal" id="wifiSignal" role="img" aria-label="Качество сети">
+        <span class="bar b1"></span>
+        <span class="bar b2"></span>
+        <span class="bar b3"></span>
+        <span class="bar b4"></span>
+      </div>
     </div>
     <p class="note" style="margin:0 0 10px">Если торшер нужно переключить на другую домашнюю сеть (или программы для Windows сейчас нет под рукой) — можно сделать это прямо отсюда, без программы.</p>
     <button class="btn btn-bottom" id="wifiForgetBtn">Сменить Wi-Fi сеть</button>
@@ -977,6 +985,16 @@ var applyStatus = function(s){
   document.getElementById('fwVal').textContent = s.fw || '—';
   document.getElementById('wifiCurrentSsid').textContent = s.ssid || 'нет подключения';
   document.getElementById('wifiCurrentIp').textContent = s.ssid ? s.ip : '—';
+  (function(){
+    var rssi = s.ssid ? s.rssi : -100;
+    var level = 0;
+    if (rssi >= -55) level = 4;
+    else if (rssi >= -65) level = 3;
+    else if (rssi >= -75) level = 2;
+    else if (rssi > -100) level = 1;
+    var bars = document.querySelectorAll('#wifiSignal .bar');
+    for (var i = 0; i < bars.length; i++) bars[i].classList.toggle('lit', i < level);
+  })();
   if (pendingTz === null && s.tz) {
     var tzSel = document.getElementById('tzSelect');
     if ([].some.call(tzSel.options, function(o){ return o.value === s.tz; })) tzSel.value = s.tz;
