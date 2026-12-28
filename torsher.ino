@@ -177,7 +177,7 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.21.13";
+const char *FW_VERSION = "1.21.14";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
 
 // Часовой пояс для записей журнала (POSIX TZ, с учётом перехода на летнее
@@ -783,7 +783,6 @@ body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,'Segoe UI
 .dot{width:9px;height:9px;border-radius:5px;background:var(--offline);flex-shrink:0}
 .dot.on{background:var(--online)}
 .card{background:var(--card);border-radius:22px;padding:16px;margin-bottom:14px;display:flex;flex-direction:column}
-.btn-bottom{margin-top:auto}
 .row{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .row + .row{margin-top:14px}
 .label{font-size:14px;color:var(--text)}
@@ -798,6 +797,7 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:10px;ba
 #kelvin{background:linear-gradient(to right,#FFB648,#FFDDA6 55%,#FFFFFF)}
 h2{font-size:14px;font-weight:600;color:var(--text);margin:0 0 12px}
 .btn{display:block;width:100%;height:48px;border:none;border-radius:14px;background:var(--accent);color:#0B0B0C;font-size:14px;font-weight:700;cursor:pointer;margin-top:8px}
+.btn.btn-bottom{margin-top:auto}
 .btn:disabled{opacity:.5;cursor:default}
 .select{background:var(--tile);color:var(--text);border:none;border-radius:10px;height:36px;padding:0 10px;font-size:13px;font-family:inherit;max-width:60%}
 .file-native{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
