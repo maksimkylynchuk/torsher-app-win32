@@ -177,7 +177,7 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.21.22";
+const char *FW_VERSION = "1.21.23";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
 
 // Часовой пояс для записей журнала (POSIX TZ, с учётом перехода на летнее
@@ -935,7 +935,13 @@ p.note{font-size:12px;color:var(--muted);line-height:1.5;margin:0}
     <select id="tzSelect" class="select" style="width:100%;max-width:none;margin-bottom:12px">
       <option value="EET-2EEST,M3.5.0/3,M10.5.0/4">Киев, Украина</option>
       <option value="GMT0BST,M3.5.0/1,M10.5.0">Лондон</option>
-      <option value="CET-1CEST,M3.5.0,M10.5.0/3">Берлин, Варшава</option>
+      <option value="CET-1CEST,M3.5.0,M10.5.0/3">Берлин, Варшава, Париж, Рим</option>
+      <option value="MSK-3">Москва</option>
+      <option value="&lt;+03&gt;-3">Стамбул</option>
+      <option value="EST5EDT,M3.2.0,M11.1.0">Нью-Йорк</option>
+      <option value="PST8PDT,M3.2.0,M11.1.0">Лос-Анджелес</option>
+      <option value="&lt;+04&gt;-4">Дубай</option>
+      <option value="JST-9">Токио</option>
       <option value="UTC0">UTC (без перевода времени)</option>
     </select>
     <button class="btn btn-bottom" id="tzSetBtn">Задать</button>
@@ -1023,6 +1029,12 @@ var TZ_IANA = {
   'EET-2EEST,M3.5.0/3,M10.5.0/4': 'Europe/Kyiv',
   'GMT0BST,M3.5.0/1,M10.5.0': 'Europe/London',
   'CET-1CEST,M3.5.0,M10.5.0/3': 'Europe/Berlin',
+  'MSK-3': 'Europe/Moscow',
+  '<+03>-3': 'Europe/Istanbul',
+  'EST5EDT,M3.2.0,M11.1.0': 'America/New_York',
+  'PST8PDT,M3.2.0,M11.1.0': 'America/Los_Angeles',
+  '<+04>-4': 'Asia/Dubai',
+  'JST-9': 'Asia/Tokyo',
   'UTC0': 'UTC'
 };
 var updateTzClock = function(){
