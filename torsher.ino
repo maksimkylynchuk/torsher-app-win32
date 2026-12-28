@@ -177,7 +177,7 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.21.17";
+const char *FW_VERSION = "1.21.18";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
 
 // Часовой пояс для записей журнала (POSIX TZ, с учётом перехода на летнее
@@ -813,23 +813,27 @@ h2{font-size:14px;font-weight:600;color:var(--text);margin:0 0 12px}
 .hk-qr img{width:100%;height:100%;object-fit:contain}
 .hk-col{flex-grow:1;height:104px;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;min-width:0}
 .hk-code-row{display:flex;align-items:center;gap:0}
-.hk-code-tile{flex:1;height:40px;border-radius:8px;background:var(--tile);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;letter-spacing:1px}
+.hk-code-tile{flex:1;height:40px;border-radius:8px;background:var(--tile);display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:700;letter-spacing:1px}
 .hk-code-dash{color:var(--muted);padding:0 8px;display:flex;align-items:center;flex-shrink:0}
 .hk-caption-wrap{flex-grow:1;display:flex;align-items:center}
 .hk-caption{font-size:11px;color:var(--muted);line-height:1.4}
 /* Сам журнал — всегда просто лента записей вниз, одной колонкой (это же
-   текст, читать его удобнее подряд, а не вразбивку по плиткам). Плитками
-   на большом экране раскладывается не журнал, а весь интерфейс целиком —
-   см. @media ниже, где в плитки встают сами карточки экрана. */
-.log-grid{display:none;grid-template-columns:1fr;gap:8px;max-height:260px;overflow:auto;margin-top:10px}
+   текст, читать его удобнее подряд, а не вразбивку по плиткам). Карточка
+   журнала теперь отдельная, на всю ширину (см. .card-wide) — обновляется
+   сама, без кнопки, так что это не плитки, а просто список. */
+.log-grid{display:grid;grid-template-columns:1fr;gap:8px;max-height:360px;overflow:auto;margin-top:10px}
 .log-tile{background:var(--tile);border-radius:10px;padding:8px 10px;font-size:12px;line-height:1.4;word-break:break-word}
-.log-tile .t{display:block;color:var(--muted);font-size:11px;margin-bottom:3px}
+/* Дата и время — две отдельные "таблетки" в одну строку, сам текст записи —
+   отдельной строкой под ними, с обычным переносом (вторая строка текста
+   начинается с того же левого края, что и первая, а не из-под даты/времени). */
+.log-meta{display:flex;gap:6px;margin-bottom:5px}
+.log-meta span{background:var(--card);color:var(--muted);font-size:11px;border-radius:6px;padding:2px 6px}
 @media (min-width:860px){
   /* Телефон / узкий экран — карточки идут лентой вниз, как обычная веб-
      страница. Экран шире (открыли на ПК) — сами карточки выстраиваются
      плитками по 2 в ряд, а не одной узкой телефонной колонкой по центру. */
   .wrap{max-width:860px;display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:stretch}
-  .wrap > .hdr, .wrap > p.note{grid-column:1 / -1}
+  .wrap > .hdr, .wrap > p.note, .card-wide{grid-column:1 / -1}
   .card{margin-bottom:0}
   /* Карточки в одной строке сетки теперь растягиваются до высоты самой
      высокой из них (например, когда открыт журнал событий) — вместо того,
@@ -838,7 +842,7 @@ h2{font-size:14px;font-weight:600;color:var(--text);margin:0 0 12px}
 .code{font-family:'SF Mono',Consolas,monospace;font-size:22px;font-weight:700;letter-spacing:.06em;text-align:center;margin:4px 0 12px;color:var(--accent)}
 p.note{font-size:12px;color:var(--muted);line-height:1.5;margin:0}
 .wifi-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.wifi-info{display:flex;flex-direction:column;gap:2px;min-width:0}
+.wifi-info{display:flex;flex-direction:column;gap:2px;min-width:0;background:var(--tile);border-radius:8px;padding:6px 10px}
 .wifi-info .n{font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wifi-info .i{font-size:12px;color:var(--muted)}
 </style>
@@ -925,13 +929,6 @@ p.note{font-size:12px;color:var(--muted);line-height:1.5;margin:0}
   </div>
 
   <div class="card">
-    <h2>Журнал событий</h2>
-    <p class="note" style="margin-bottom:10px">Включения/выключения с причиной, подключения/отключения Wi-Fi, заход в режим настройки, обновления прошивки. Время — настоящее, лампа берёт его сама из интернета.</p>
-    <button class="btn" id="logLoadBtn" style="margin-top:0">Показать журнал</button>
-    <div id="logBox" class="log-grid"></div>
-  </div>
-
-  <div class="card">
     <h2>Часовой пояс</h2>
     <div class="tz-clock" id="tzClock">—:—</div>
     <select id="tzSelect" class="select" style="width:100%;max-width:none;margin-bottom:12px">
@@ -942,6 +939,12 @@ p.note{font-size:12px;color:var(--muted);line-height:1.5;margin:0}
     </select>
     <button class="btn btn-bottom" id="tzSetBtn">Задать</button>
     <div class="status-line" id="tzStatus"></div>
+  </div>
+
+  <div class="card card-wide">
+    <h2>Журнал событий</h2>
+    <p class="note" style="margin-bottom:10px">Включения/выключения с причиной, подключения/отключения Wi-Fi, заход в режим настройки, обновления прошивки. Время — настоящее, лампа берёт его сама из интернета. Обновляется само, без кнопки.</p>
+    <div id="logBox" class="log-grid"></div>
   </div>
 </div>
 
@@ -1131,25 +1134,36 @@ document.getElementById('wifiForgetBtn').addEventListener('click', function(){
 var escapeHtml = function(s){
   return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 };
-document.getElementById('logLoadBtn').addEventListener('click', function(){
-  var box = document.getElementById('logBox');
-  this.textContent = 'Загружаю...';
+// Журнал теперь сам обновляется в фоне, без кнопки (попросили сделать это
+// "в реальном времени"): просто опрашиваем /api/log на том же интервале,
+// что и общий статус. Строка в логе — "[ДД.ММ ЧЧ:ММ:СС] текст"; дата и
+// время показываются отдельными "таблетками", а сам текст — уже обычным
+// абзацем на следующей строке (переносится как обычный текст, без
+// нависания под дату/время).
+var lastLogText = null;
+var loadLog = function(){
   fetch(API + '/api/log')
     .then(function(r){ return r.text(); })
     .then(function(text){
+      if (text === lastLogText) return; // не дёргаем вёрстку и скролл без нужды
+      lastLogText = text;
+      var box = document.getElementById('logBox');
+      var wasAtBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 20;
       var lines = text.split('\n').filter(function(l){ return l.trim().length; });
       box.innerHTML = lines.map(function(line){
-        var m = line.match(/^\[([^\]]+)\]\s*(.*)$/);
-        var time = m ? m[1] : '';
-        var msg = escapeHtml(m ? m[2] : line);
-        return '<div class="log-tile">' + (time ? '<span class="t">' + escapeHtml(time) + '</span>' : '') + msg + '</div>';
+        var m = line.match(/^\[(\d\d\.\d\d)\s+(\d\d:\d\d:\d\d)\]\s*(.*)$/);
+        var date = m ? m[1] : '';
+        var time = m ? m[2] : '';
+        var msg = escapeHtml(m ? m[3] : line);
+        var meta = (date || time) ? '<div class="log-meta">' + (date ? '<span>' + escapeHtml(date) + '</span>' : '') + (time ? '<span>' + escapeHtml(time) + '</span>' : '') + '</div>' : '';
+        return '<div class="log-tile">' + meta + '<div>' + msg + '</div></div>';
       }).join('');
-      box.style.display = 'grid';
-      box.scrollTop = box.scrollHeight;
-      document.getElementById('logLoadBtn').textContent = 'Обновить журнал';
+      if (wasAtBottom) box.scrollTop = box.scrollHeight;
     })
-    .catch(function(){ document.getElementById('logLoadBtn').textContent = 'Не удалось загрузить, попробуй ещё раз'; });
-});
+    .catch(function(){});
+};
+loadLog();
+setInterval(loadLog, 2000);
 
 var base36Padded = function(value, length){
   var chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
