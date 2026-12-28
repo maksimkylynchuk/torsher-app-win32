@@ -72,6 +72,8 @@
 #include <WiFiUdp.h>
 #include <Update.h>
 #include <LittleFS.h>
+#include <time.h>
+#include "esp_system.h"
 
 // ------------------------------------------------------------------
 // Журнал событий (Wi-Fi подключения/отключения с причиной, вход/выход из
@@ -99,10 +101,27 @@ void logTrimIfNeeded() {
   if (out) { out.print(tail); out.close(); }
 }
 
+// Настоящее время лампа берёт сама из интернета (NTP), а не от программы на
+// ПК — программа может быть не запущена, а компьютеров/ноутбуков несколько.
+// Пока время после включения ещё не получено (первые секунды после
+// перезагрузки, пока Wi-Fi только подключается) — пишем время от включения,
+// как и раньше; как только появляются настоящие часы — переходим на них.
+bool timeIsSynced() {
+  time_t t = time(nullptr);
+  return t > 1700000000; // заведомо прошлая дата — признак, что NTP уже ответил
+}
+
 void logEvent(const String &msg) {
-  char buf[24];
-  unsigned long s = millis() / 1000;
-  snprintf(buf, sizeof(buf), "[%lu:%02lu:%02lu] ", s / 3600, (s / 60) % 60, s % 60);
+  char buf[32];
+  if (timeIsSynced()) {
+    time_t t = time(nullptr);
+    struct tm tmInfo;
+    localtime_r(&t, &tmInfo);
+    strftime(buf, sizeof(buf), "[%d.%m %H:%M:%S] ", &tmInfo);
+  } else {
+    unsigned long s = millis() / 1000;
+    snprintf(buf, sizeof(buf), "[+%lu:%02lu:%02lu] ", s / 3600, (s / 60) % 60, s % 60);
+  }
   Serial.println(String(buf) + msg);
   File f = LittleFS.open(LOG_PATH, "a");
   if (!f) return;
@@ -114,6 +133,24 @@ void logEvent(const String &msg) {
 // Числовые коды причин отключения Wi-Fi у ESP32 малопонятны сами по себе —
 // переводим самые частые в обычный текст (список не полный, остальные коды
 // выводим как есть числом, чтобы не терять информацию).
+// Причина последнего старта чипа — отличить настоящую пропажу света
+// (POWERON уже ПОСЛЕ того, как лампа какое-то время нормально работала) от
+// обычной перезагрузки (например, после заливки обновления) или сбоя
+// (сторожевой таймер/паника — означает баг в прошивке, а не питание).
+String resetReasonText(esp_reset_reason_t r) {
+  switch (r) {
+    case ESP_RST_POWERON:   return "включение питания (пропадал свет/была обесточена)";
+    case ESP_RST_SW:        return "перезагрузка самой прошивкой (например, после обновления)";
+    case ESP_RST_PANIC:     return "сбой прошивки (паника) — похоже на баг";
+    case ESP_RST_INT_WDT:   return "сбой: внутренний сторожевой таймер";
+    case ESP_RST_TASK_WDT:  return "сбой: сторожевой таймер задачи — похоже на зависание";
+    case ESP_RST_WDT:       return "сбой: сторожевой таймер";
+    case ESP_RST_BROWNOUT:  return "просадка напряжения питания (слабый блок питания/провод)";
+    case ESP_RST_EXT:       return "внешний сброс (кнопка/вывод EN)";
+    default:                return "неизвестна (код " + String((int)r) + ")";
+  }
+}
+
 String wifiDisconnectReasonText(uint8_t reason) {
   switch (reason) {
     case 2: return "неверный пароль/аутентификация";
@@ -140,7 +177,7 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.21.8";
+const char *FW_VERSION = "1.21.9";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
 const int   API_PORT   = 8080;          // сюда стучится программа на компьютере
 // Отдельный предельно быстрый способ выключить лампу — один UDP-пакет без
@@ -222,6 +259,14 @@ struct TouchButton {
 };
 
 // ------------------------------------------------------------------
+// Откуда пришла последняя команда вкл/выкл — выставляется прямо перед
+// power->setVal(...) в каждом месте, которое может включить/выключить лампу
+// (кнопка, UDP-сигнал от ПК, API программы/веб-страницы, HomeKit), а
+// считывается и сбрасывается один раз в Lamp::loop(), когда реально замечено
+// изменение power->getVal(). Так в журнал попадает и факт, и причина — одной
+// строкой, независимо от того, кто именно инициировал включение/выключение.
+String g_lastPowerReason = "";
+
 struct Lamp : Service::LightBulb {
   SpanCharacteristic *power, *level, *mireds = nullptr;
   LedPin *warmPin = nullptr, *coldPin = nullptr;
@@ -267,6 +312,7 @@ struct Lamp : Service::LightBulb {
   }
 
   boolean update() override {
+    if (power->updated()) g_lastPowerReason = "HomeKit («Дом»/Siri/HomePod)";
     if (mireds->updated()) {
       int k = 1000000 / mireds->getNewVal();
       setKelvin(k);
@@ -429,7 +475,7 @@ struct Lamp : Service::LightBulb {
     if (t1 && !b1.down) { b1.down = true; b1.downAt = now; b1.longFired = false; b1.extraFired = false; }
     if (t1 && b1.down && !b1.longFired && !t2 && now - b1.downAt > LONG_PRESS_MS) {
       b1.longFired = true;
-      if (power->getVal()) power->setVal(false);            // удержание = выкл
+      if (power->getVal()) { g_lastPowerReason = "кнопка 1 на лампе (удержание)"; power->setVal(false); }            // удержание = выкл
     }
     if (t1 && b1.down && !b1.extraFired && !t2 && now - b1.downAt > UPDATE_HOLD_MS) {
       b1.extraFired = true;
@@ -438,7 +484,7 @@ struct Lamp : Service::LightBulb {
     if (!t1 && b1.down) {
       b1.down = false;
       if (!b1.longFired && now - b1.downAt > 40) {
-        if (!power->getVal()) power->setVal(true);
+        if (!power->getVal()) { g_lastPowerReason = "кнопка 1 на лампе (тап)"; power->setVal(true); }
         else nextBrightness();
       }
     }
@@ -453,7 +499,7 @@ struct Lamp : Service::LightBulb {
     if (!t2 && b2.down) {
       b2.down = false;
       if (!b2.longFired && now - b2.downAt > 40) {
-        if (!power->getVal()) power->setVal(true);
+        if (!power->getVal()) { g_lastPowerReason = "кнопка 2 на лампе (тап)"; power->setVal(true); }
         nextKelvinPreset();
       }
     }
@@ -477,6 +523,11 @@ struct Lamp : Service::LightBulb {
     static int lastP = -1, lastL = -1, lastK = -1;
     int p = power->getVal(), l = level->getVal(), k = kelvin;
     if (p != lastP || l != lastL || k != lastK) {
+      if (p != lastP && lastP != -1) {   // lastP == -1 — самый первый вызов после загрузки, не событие
+        String reason = g_lastPowerReason.length() ? g_lastPowerReason : "причина не отслежена";
+        logEvent(String(p ? "Лампа включена: " : "Лампа выключена: ") + reason);
+        g_lastPowerReason = "";
+      }
       lastP = p; lastL = l; lastK = k;
       Serial.printf("[ЛАМПА] %s | яркость %d%% | %d K | тёплый %.0f%% | холодный %.0f%%\n",
                     p ? "ВКЛ" : "ВЫКЛ", l, k, w, c);
@@ -519,6 +570,8 @@ void pollOffUdp() {
   if (len <= 0) return;
   buf[len] = '\0';
   if (g_lamp && strcmp(buf, OFF_UDP_MAGIC) == 0) {
+    logEvent("Выключение по сигналу от ПК (" + offUdp.remoteIP().toString() + ") — компьютер выключается/уходит в сон");
+    g_lastPowerReason = "сигнал от ПК при выключении/сне (" + offUdp.remoteIP().toString() + ")";
     g_lamp->power->setVal(false);
   }
 }
@@ -557,8 +610,9 @@ void apiSet() {
   if (!g_lamp) { httpApi.send(503, "application/json", "{\"error\":\"not ready\"}"); return; }
   String body = httpApi.arg("plain");
 
-  if (body.indexOf("\"on\":true") >= 0)  g_lamp->power->setVal(true);
-  if (body.indexOf("\"on\":false") >= 0) g_lamp->power->setVal(false);
+  String apiSrc = "программа/веб-страница (" + httpApi.client().remoteIP().toString() + ")";
+  if (body.indexOf("\"on\":true") >= 0)  { g_lastPowerReason = apiSrc; g_lamp->power->setVal(true); }
+  if (body.indexOf("\"on\":false") >= 0) { g_lastPowerReason = apiSrc; g_lamp->power->setVal(false); }
 
   int bPos = body.indexOf("\"bright\":");
   if (bPos >= 0) {
@@ -1160,27 +1214,32 @@ void wifiBegin(const char *ssid, const char *pwd) {
   // батарейки, так что экономить тут нечего, зато torsher.local будет находиться
   // быстро и стабильно.
   WiFi.setSleep(false);
-  // ВРЕМЕННО ОТКЛЮЧЕНО для проверки: похоже, именно включение IPv6 вызвало
-  // дребезг mDNS-объявления (Add/Rmv по несколько раз в секунду, видно через
-  // `dns-sd -B _http._tcp` на Mac) — ESP32, видимо, то и дело теряет/заново
-  // получает IPv6 link-local адрес, а mDNS-стек на каждое такое изменение
-  // переанонсирует службу целиком. Эта нестабильность объявления и объясняет,
-  // почему строгий резолвер Apple (mDNSResponder) не доверяет имени, хотя сама
-  // лампа всё это время видна и отвечает. Проверяем без IPv6 — если дребезг
-  // пропадёт, обратно включать его не будем, или поищем другой способ.
-  // WiFi.STA.enableIPv6(true);
+  // Проверено отдельно: дребезг mDNS-объявления был НЕ из-за IPv6 (отключали —
+  // дребезг остался тем же), а из-за того, что HomeSpan сам переименовывал
+  // mDNS-хост лампы при первом подключении к Wi-Fi (см. комментарий у
+  // homeSpan.begin() ниже) — это и было настоящей причиной, почему
+  // torsher.local не резолвился на Mac/iPhone. IPv6 тут ни при чём и не
+  // мешает, так что включаем обратно — лишним не будет.
+  WiFi.STA.enableIPv6(true);
 }
 
 void setup() {
   Serial.begin(115200);
   LittleFS.begin(true);   // true = отформатировать, если файловой системы ещё нет
   logEvent("--- Включение / перезагрузка лампы, прошивка " + String(FW_VERSION) + " ---");
+  logEvent("Причина перезагрузки: " + resetReasonText(esp_reset_reason()));
 
   WiFi.onEvent([](WiFiEvent_t event, WiFiEventInfo_t info) {
     if (event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED) {
       logEvent("Wi-Fi: отключение (" + wifiDisconnectReasonText(info.wifi_sta_disconnected.reason) + ")");
     } else if (event == ARDUINO_EVENT_WIFI_STA_GOT_IP) {
       logEvent("Wi-Fi: подключено, IP " + WiFi.localIP().toString());
+      // Настоящее время лампа берёт сама из интернета по NTP — не зависит от
+      // того, включён ли в этот момент какой-то конкретный компьютер.
+      // Киевский часовой пояс со своим переходом на летнее время (POSIX TZ).
+      setenv("TZ", "EET-2EEST,M3.5.0/3,M10.5.0/4", 1);
+      tzset();
+      configTime(0, 0, "pool.ntp.org", "time.google.com", "time.cloudflare.com");
     }
   });
   pinMode(8, OUTPUT);
@@ -1324,6 +1383,12 @@ void loop() {
   pollOffUdp();
   nbnsHandle();
   if (g_lamp) g_lamp->kelvinSaveTick();
+
+  static bool timeSyncLogged = false;
+  if (!timeSyncLogged && timeIsSynced()) {
+    timeSyncLogged = true;
+    logEvent("Время: получено точное время из интернета (NTP)");
+  }
 
   if (WiFi.status() == WL_CONNECTED) {
     wifiEverConnected = true;
