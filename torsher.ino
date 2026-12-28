@@ -177,7 +177,7 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.21.14";
+const char *FW_VERSION = "1.21.15";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
 
 // Часовой пояс для записей журнала (POSIX TZ, с учётом перехода на летнее
@@ -806,9 +806,15 @@ h2{font-size:14px;font-weight:600;color:var(--text);margin:0 0 12px}
 .file-name{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .status-line{font-size:12px;color:var(--muted);margin-top:6px}
 .status-line:empty{margin-top:0}
+.hk-row{display:flex;gap:12px;align-items:flex-start}
+.hk-qr{width:104px;height:104px;padding:8px;box-sizing:border-box;border-radius:12px;background:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0;overflow:hidden}
+.hk-qr img{width:100%;height:100%;object-fit:contain}
+.hk-col{flex-grow:1;height:104px;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;min-width:0}
 .hk-code-row{display:flex;align-items:center;gap:0}
-.hk-code-tile{flex:1;height:40px;border-radius:8px;background:var(--tile);display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;letter-spacing:1px}
-.hk-code-dash{color:var(--muted);padding:0 10px;display:flex;align-items:center;flex-shrink:0}
+.hk-code-tile{flex:1;height:40px;border-radius:8px;background:var(--tile);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;letter-spacing:1px}
+.hk-code-dash{color:var(--muted);padding:0 8px;display:flex;align-items:center;flex-shrink:0}
+.hk-caption-wrap{flex-grow:1;display:flex;align-items:center}
+.hk-caption{font-size:11px;color:var(--muted);line-height:1.4}
 /* Сам журнал — всегда просто лента записей вниз, одной колонкой (это же
    текст, читать его удобнее подряд, а не вразбивку по плиткам). Плитками
    на большом экране раскладывается не журнал, а весь интерфейс целиком —
@@ -828,7 +834,6 @@ h2{font-size:14px;font-weight:600;color:var(--text);margin:0 0 12px}
      чтобы соседняя карточка оставалась маленькой, а журнал нависал ниже. */
 }
 .code{font-family:'SF Mono',Consolas,monospace;font-size:22px;font-weight:700;letter-spacing:.06em;text-align:center;margin:4px 0 12px;color:var(--accent)}
-.qr{display:block;margin:0 auto 12px;width:160px;height:160px;border-radius:12px;background:#fff;padding:8px}
 p.note{font-size:12px;color:var(--muted);line-height:1.5;margin:0}
 .wifi-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .wifi-info{display:flex;flex-direction:column;gap:2px;min-width:0}
@@ -903,30 +908,37 @@ p.note{font-size:12px;color:var(--muted);line-height:1.5;margin:0}
   </div>
 
   <div class="card">
+    <h2>Добавить в Apple «Дом»</h2>
+    <div class="hk-row">
+      <div class="hk-qr"><img id="hkQr" alt="QR-код HomeKit"></div>
+      <div class="hk-col">
+        <div class="hk-code-row">
+          <span class="hk-code-tile" id="hkCode1">----</span>
+          <span class="hk-code-dash"><svg width="10" height="10" viewBox="0 0 10 10"><rect x="0.9" y="4.1" width="8.2" height="1.8" rx="0.9" fill="currentColor"></rect></svg></span>
+          <span class="hk-code-tile" id="hkCode2">----</span>
+        </div>
+        <div class="hk-caption-wrap"><span class="hk-caption">«+» → «Добавить аксессуар» → «Ввести код вручную» — или наведи камеру на QR-код.</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
     <h2>Журнал событий</h2>
     <p class="note" style="margin-bottom:10px">Включения/выключения с причиной, подключения/отключения Wi-Fi, заход в режим настройки, обновления прошивки. Время — настоящее, лампа берёт его сама из интернета.</p>
-    <div class="row" style="margin-bottom:12px">
-      <span class="label">Часовой пояс</span>
-      <select id="tzSelect" class="select">
-        <option value="EET-2EEST,M3.5.0/3,M10.5.0/4">Киев, Украина</option>
-        <option value="GMT0BST,M3.5.0/1,M10.5.0">Лондон</option>
-        <option value="CET-1CEST,M3.5.0,M10.5.0/3">Берлин, Варшава</option>
-        <option value="UTC0">UTC (без перевода времени)</option>
-      </select>
-    </div>
     <button class="btn" id="logLoadBtn" style="margin-top:0">Показать журнал</button>
     <div id="logBox" class="log-grid"></div>
   </div>
 
   <div class="card">
-    <h2>Добавить в Apple «Дом»</h2>
-    <img class="qr" id="hkQr" alt="QR-код HomeKit">
-    <div class="hk-code-row">
-      <span class="hk-code-tile" id="hkCode1">----</span>
-      <span class="hk-code-dash"><svg width="10" height="10" viewBox="0 0 10 10"><rect x="0.9" y="4.1" width="8.2" height="1.8" rx="0.9" fill="currentColor"></rect></svg></span>
-      <span class="hk-code-tile" id="hkCode2">----</span>
-    </div>
-    <p class="note">В приложении «Дом»: «+» → «Добавить аксессуар» → «Ввести код вручную» — или наведи камеру на QR-код.</p>
+    <h2>Часовой пояс</h2>
+    <select id="tzSelect" class="select" style="width:100%;max-width:none;margin-bottom:12px">
+      <option value="EET-2EEST,M3.5.0/3,M10.5.0/4">Киев, Украина</option>
+      <option value="GMT0BST,M3.5.0/1,M10.5.0">Лондон</option>
+      <option value="CET-1CEST,M3.5.0,M10.5.0/3">Берлин, Варшава</option>
+      <option value="UTC0">UTC (без перевода времени)</option>
+    </select>
+    <button class="btn" id="tzSetBtn" style="margin-top:0">Задать</button>
+    <div class="status-line" id="tzStatus"></div>
   </div>
 </div>
 
@@ -1000,9 +1012,22 @@ kelvinInput.addEventListener('change', function(){
   sendSet({ kelvin: parseInt(this.value, 10) }).then(function(){ pendingKelvin = null; refresh(); });
 });
 
-document.getElementById('tzSelect').addEventListener('change', function(){
-  pendingTz = this.value;
-  sendSet({ tz: this.value }).then(function(){ pendingTz = null; refresh(); });
+document.getElementById('tzSetBtn').addEventListener('click', function(){
+  var btn = this;
+  var statusEl = document.getElementById('tzStatus');
+  var tz = document.getElementById('tzSelect').value;
+  btn.disabled = true;
+  pendingTz = tz;
+  sendSet({ tz: tz }).then(function(){
+    pendingTz = null;
+    btn.disabled = false;
+    statusEl.textContent = 'Часовой пояс задан';
+    refresh();
+  }).catch(function(){
+    pendingTz = null;
+    btn.disabled = false;
+    statusEl.textContent = 'Не получилось задать часовой пояс';
+  });
 });
 
 document.getElementById('fwCheckBtn').addEventListener('click', function(){
