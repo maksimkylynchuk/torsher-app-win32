@@ -13,6 +13,28 @@ let statusSeq = 0; // счётчик запросов статуса — что�
 
 const WIN_WIDTH = 380; // ровно ширина карточки из дизайна, без лишних полей
 
+// Собственный журнал программы (отдельно от журнала лампы) — хранится в
+// папке профиля пользователя, переживает перезапуск программы и перезагрузку
+// ПК. Пишем СИНХРОННО (fs.appendFileSync): при выключении ПК (session-end)
+// Windows даёт процессу очень мало времени и может убить его в любой
+// момент — асинхронная запись рискует просто не успеть долететь до диска.
+// У ПК есть собственные часы (в отличие от лампы), так что время тут —
+// обычное локальное время компьютера.
+const fs = require('fs');
+function appLog(msg) {
+  try {
+    const line = `[${new Date().toLocaleString('ru-RU')}] ${msg}\n`;
+    fs.appendFileSync(path.join(app.getPath('userData'), 'app-log.txt'), line);
+  } catch (e) { /* журнал — не главное, не должен мешать основной работе */ }
+}
+function readAppLog(maxBytes = 20000) {
+  try {
+    const p = path.join(app.getPath('userData'), 'app-log.txt');
+    const data = fs.readFileSync(p, 'utf8');
+    return data.length > maxBytes ? data.slice(-maxBytes) : data;
+  } catch (e) { return ''; }
+}
+
 // Нужно для корректной работы уведомлений/автозапуска/группировки в Windows.
 if (process.platform === 'win32') app.setAppUserModelId('com.maksim.torsher');
 
@@ -74,13 +96,20 @@ function createWindow() {
   // процесса. query-session-end регистрируем тоже на случай, если версия
   // Electron его поддерживает — тогда есть и преимущество preventDefault().
   const onSessionEnd = () => {
+    // Пишем в журнал ДО проверки флага "выключать лампу при выключении ПК" —
+    // если флаг выключен, это тоже важно видеть в журнале (объясняет,
+    // почему лампа не погасла — так и должно было быть).
+    appLog('Выключение/перезагрузка Windows: получено событие session-end' +
+           (lamp.getPcOff() ? '' : ' (настройка "выключать лампу" выключена — ничего не отправляю)'));
     if (!lamp.getPcOff()) return;
     // Сначала самый быстрый вариант (один UDP-пакет, без процесса и без
     // TCP) — это основной путь. HTTP следом — просто подстраховка, вдруг
     // порт 4210 закрыт файрволом; если быстрый вариант уже сработал, лишняя
     // команда "выключить" лампе не повредит.
     lamp.sendOffUdpFast();
-    lamp.setStateSync({ on: false });
+    appLog('Выключение: UDP-команда отправлена лампе (без подтверждения — так устроен этот способ)');
+    const ok = lamp.setStateSync({ on: false });
+    appLog('Выключение: резервный HTTP-запрос ' + (ok ? 'подтверждён (лампа ответила)' : 'НЕ подтверждён — лампа не ответила вовремя'));
   };
   win.on('session-end', onSessionEnd);
   win.on('query-session-end', onSessionEnd);
@@ -336,6 +365,7 @@ function startPolling() {
 }
 
 app.whenReady().then(() => {
+  appLog('Программа запущена (ПК включён/пользователь вошёл в систему)');
   createWindow();
   createTray();
   startPolling();
@@ -349,7 +379,7 @@ app.whenReady().then(() => {
 
   // "Включать лампу вместе с ПК" — программа стартует при входе в Windows
   // (автозапуск), и если флаг включён, сразу шлёт команду "включить".
-  if (lamp.getPcOn()) lamp.setState({ on: true });
+  if (lamp.getPcOn()) { appLog('Запуск: настройка "включать лампу вместе с ПК" — отправляю "включить"'); lamp.setState({ on: true }); }
 });
 
 // Обработка "выключать лампу при выключении ПК" теперь в createWindow()
