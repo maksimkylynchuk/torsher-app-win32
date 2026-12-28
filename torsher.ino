@@ -177,8 +177,14 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.21.10";
+const char *FW_VERSION = "1.21.11";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
+
+// Часовой пояс для записей журнала (POSIX TZ, с учётом перехода на летнее
+// время) — хранится во флеше и может быть выбран в веб-интерфейсе, чтобы не
+// быть навсегда привязанным к Киеву. Время лампа всё равно всегда берёт из
+// интернета по NTP — меняется только то, как его показывать.
+const char *DEFAULT_TZ = "EET-2EEST,M3.5.0/3,M10.5.0/4"; // Киев/Украина
 const int   API_PORT   = 8080;          // сюда стучится программа на компьютере
 // Отдельный предельно быстрый способ выключить лампу — один UDP-пакет без
 // TCP-рукопожатия, JSON и ожидания ответа. Нужен для момента выключения ПК:
@@ -590,6 +596,15 @@ void apiCors() {
   httpApi.sendHeader("Access-Control-Allow-Origin", "*");
 }
 
+String getStoredTz() {
+  return g_lamp ? g_lamp->prefs.getString("tz", DEFAULT_TZ) : String(DEFAULT_TZ);
+}
+
+void applyTz(const String &tz) {
+  setenv("TZ", tz.c_str(), 1);
+  tzset();
+}
+
 // Программа на ПК опрашивает /api/status раз в секунду — логировать КАЖДЫЙ
 // такой запрос было бы бессмысленным спамом в журнал. Вместо этого
 // отмечаем только "новое" обращение: когда с прошлой отметки прошло больше
@@ -609,7 +624,8 @@ void apiStatus() {
                 ",\"kelvin\":" + String(g_lamp->kelvin) +
                 ",\"fw\":\"" + FW_VERSION + "\"" +
                 ",\"ip\":\"" + WiFi.localIP().toString() + "\"" +
-                ",\"ssid\":\"" + WiFi.SSID() + "\"}";
+                ",\"ssid\":\"" + WiFi.SSID() + "\"" +
+                ",\"tz\":\"" + getStoredTz() + "\"}";
   httpApi.send(200, "application/json", json);
 }
 
@@ -634,6 +650,20 @@ void apiSet() {
   if (kPos >= 0) {
     int v = body.substring(kPos + 9).toInt();
     if (v > 0) g_lamp->setKelvin(v);
+  }
+
+  int tzMark = body.indexOf("\"tz\":\"");
+  if (tzMark >= 0) {
+    int start = tzMark + 6;
+    int end = body.indexOf('"', start);
+    if (end > start) {
+      String tz = body.substring(start, end);
+      if (tz.length() > 0 && tz.length() < 64) {
+        g_lamp->prefs.putString("tz", tz);
+        applyTz(tz);
+        logEvent("Часовой пояс изменён: " + tz);
+      }
+    }
   }
 
   httpApi.send(200, "application/json", "{\"ok\":true}");
@@ -734,18 +764,19 @@ const char *WEBUI_HTML_TEMPLATE = R"HTMLPAGE(<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Торшер</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'%3E%3Crect width='96' height='96' rx='22' fill='%230B0B0C'/%3E%3Cg fill='none' stroke='%23F5D547' stroke-width='8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M48 36V90'/%3E%3Cpath d='M48 35.5L43.2049 32.9883C33.6384 27.9773 37.2005 13.5 48 13.5'/%3E%3Cpath d='M36 90H60'/%3E%3Crect x='48' y='7' width='41' height='12' rx='6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'%3E%3Crect width='96' height='96' rx='22' fill='%230B0B0C'/%3E%3Cg fill='none' stroke='%23F5D547' stroke-width='8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M48 36V90'/%3E%3Cpath d='M48 35.5L43.2049 32.9883C33.6384 27.9773 37.2005 13.5 48 13.5'/%3E%3Cpath d='M36 90H60'/%3E%3Crect x='27.5' y='7' width='41' height='12' rx='6'/%3E%3C/g%3E%3C/svg%3E">
 <style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 :root{--bg:#0B0B0C;--card:#161618;--tile:#202023;--accent:#F5D547;--text:#F4F4F5;--muted:#8D8D93;--online:#4ADE80;--offline:#5A5A60}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font-family:'Segoe UI',Inter,sans-serif;-webkit-font-smoothing:antialiased}
+body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,'Segoe UI',sans-serif;-webkit-font-smoothing:antialiased}
 .wrap{max-width:420px;margin:0 auto;padding:22px 18px 40px}
 .hdr{display:flex;align-items:center;gap:12px;margin-bottom:18px}
 .icon-circle{width:44px;height:44px;border-radius:22px;background:var(--card);display:flex;align-items:center;justify-content:center;flex-shrink:0}
-.hdr h1{font-size:18px;font-weight:700;margin:0;flex-grow:1}
-.dot{width:9px;height:9px;border-radius:5px;background:var(--offline)}
+.hdr h1{display:flex;align-items:center;gap:8px;font-size:18px;font-weight:700;margin:0}
+.dot{width:9px;height:9px;border-radius:5px;background:var(--offline);flex-shrink:0}
 .dot.on{background:var(--online)}
-.card{background:var(--card);border-radius:18px;padding:16px;margin-bottom:14px}
+.card{background:var(--card);border-radius:22px;padding:16px;margin-bottom:14px}
 .row{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .row + .row{margin-top:14px}
 .label{font-size:14px;color:var(--text)}
@@ -757,12 +788,19 @@ input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:6px;
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:10px;background:#fff;border:2px solid var(--accent);cursor:pointer}
 input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:10px;background:#fff;border:2px solid var(--accent);cursor:pointer;border:2px solid var(--accent)}
 #bright{background:linear-gradient(to right,var(--accent) var(--p,75%),var(--tile) var(--p,75%))}
-#kelvin{background:linear-gradient(to right,#FF9F43,#FFD9A0 40%,#E6EEFF 70%,#8DB8FF)}
-h2{font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:0 0 12px}
-.btn{display:block;width:100%;height:46px;border:none;border-radius:14px;background:var(--accent);color:#0B0B0C;font-size:14px;font-weight:700;cursor:pointer;margin-top:10px}
+#kelvin{background:linear-gradient(to right,#FFB648,#FFDDA6 55%,#FFFFFF)}
+h2{font-size:14px;font-weight:600;color:var(--text);margin:0 0 12px}
+.btn{display:block;width:100%;height:48px;border:none;border-radius:14px;background:var(--accent);color:#0B0B0C;font-size:14px;font-weight:700;cursor:pointer;margin-top:8px}
 .btn:disabled{opacity:.5;cursor:default}
-input[type=file]{width:100%;color:var(--muted);font-size:13px}
-.status-line{font-size:12px;color:var(--muted);margin-top:8px;min-height:16px}
+.select{background:var(--tile);color:var(--text);border:none;border-radius:10px;height:36px;padding:0 10px;font-size:13px;font-family:inherit;max-width:60%}
+.file-native{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.file-row{display:flex;align-items:center;gap:10px}
+.file-label{display:inline-flex;align-items:center;justify-content:center;height:36px;padding:0 14px;border-radius:10px;background:var(--tile);color:var(--text);font-size:13px;font-weight:600;cursor:pointer;flex-shrink:0}
+.file-name{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.status-line{font-size:12px;color:var(--muted);margin-top:6px;min-height:0}
+.hk-code-row{display:flex;align-items:center;gap:0}
+.hk-code-tile{flex:1;height:40px;border-radius:8px;background:var(--tile);display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;letter-spacing:1px}
+.hk-code-dash{color:var(--muted);padding:0 10px;display:flex;align-items:center;flex-shrink:0}
 /* Сам журнал — всегда просто лента записей вниз, одной колонкой (это же
    текст, читать его удобнее подряд, а не вразбивку по плиткам). Плитками
    на большом экране раскладывается не журнал, а весь интерфейс целиком —
@@ -774,9 +812,12 @@ input[type=file]{width:100%;color:var(--muted);font-size:13px}
   /* Телефон / узкий экран — карточки идут лентой вниз, как обычная веб-
      страница. Экран шире (открыли на ПК) — сами карточки выстраиваются
      плитками по 2 в ряд, а не одной узкой телефонной колонкой по центру. */
-  .wrap{max-width:860px;display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+  .wrap{max-width:860px;display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:stretch}
   .wrap > .hdr, .wrap > p.note{grid-column:1 / -1}
   .card{margin-bottom:0}
+  /* Карточки в одной строке сетки теперь растягиваются до высоты самой
+     высокой из них (например, когда открыт журнал событий) — вместо того,
+     чтобы соседняя карточка оставалась маленькой, а журнал нависал ниже. */
 }
 .code{font-family:'SF Mono',Consolas,monospace;font-size:22px;font-weight:700;letter-spacing:.06em;text-align:center;margin:4px 0 12px;color:var(--accent)}
 .qr{display:block;margin:0 auto 12px;width:160px;height:160px;border-radius:12px;background:#fff;padding:8px}
@@ -790,9 +831,8 @@ p.note{font-size:12px;color:var(--muted);line-height:1.5;margin:0}
 <body>
 <div class="wrap">
   <div class="hdr">
-    <div class="icon-circle"><svg width="20" height="20" viewBox="0 0 96 96" fill="none" stroke="#F5D547" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"><path d="M48 36V90"></path><path d="M48 35.5L43.2049 32.9883C33.6384 27.9773 37.2005 13.5 48 13.5"></path><path d="M36 90H60"></path><rect x="48" y="7" width="41" height="12" rx="6"></rect></svg></div>
-    <h1>Торшер</h1>
-    <span class="dot" id="dot"></span>
+    <div class="icon-circle"><svg width="20" height="20" viewBox="0 0 96 96" fill="none" stroke="#F5D547" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"><path d="M48 36V90"></path><path d="M48 35.5L43.2049 32.9883C33.6384 27.9773 37.2005 13.5 48 13.5"></path><path d="M36 90H60"></path><rect x="27.5" y="7" width="41" height="12" rx="6"></rect></svg></div>
+    <h1>Торшер<span class="dot" id="dot"></span></h1>
   </div>
   <p class="note" id="netLine" style="margin:-6px 0 14px;display:none"></p>
 
@@ -820,13 +860,17 @@ p.note{font-size:12px;color:var(--muted);line-height:1.5;margin:0}
       <span class="val" id="fwVal">—</span>
     </div>
     <div style="margin-top:12px">
-      <button class="btn" id="fwCheckBtn">Проверить обновление из интернета</button>
+      <button class="btn" id="fwCheckBtn">Проверить обновление и установить</button>
       <div class="status-line" id="fwCheckStatus"></div>
     </div>
     <div style="margin-top:16px;padding-top:16px;border-top:1px solid #2a2a2e">
       <div class="label" style="margin-bottom:8px">Или вручную файлом (.bin)</div>
-      <input type="file" id="fwFile" accept=".bin">
-      <button class="btn" id="fwBtn">Загрузить и обновить</button>
+      <div class="file-row">
+        <input type="file" id="fwFile" accept=".bin" class="file-native">
+        <label for="fwFile" class="file-label">Выбрать файл</label>
+        <span class="file-name" id="fwFileName">Файл не выбран</span>
+      </div>
+      <button class="btn" id="fwBtn">Установить</button>
       <div class="status-line" id="fwStatus"></div>
     </div>
   </div>
@@ -852,7 +896,16 @@ p.note{font-size:12px;color:var(--muted);line-height:1.5;margin:0}
 
   <div class="card">
     <h2>Журнал событий</h2>
-    <p class="note" style="margin-bottom:10px">Время (часы:минуты:секунды с момента включения), подключения/отключения Wi-Fi с причиной, заход в режим настройки, обновления прошивки.</p>
+    <p class="note" style="margin-bottom:10px">Включения/выключения с причиной, подключения/отключения Wi-Fi, заход в режим настройки, обновления прошивки. Время — настоящее, лампа берёт его сама из интернета.</p>
+    <div class="row" style="margin-bottom:12px">
+      <span class="label">Часовой пояс</span>
+      <select id="tzSelect" class="select">
+        <option value="EET-2EEST,M3.5.0/3,M10.5.0/4">Киев, Украина</option>
+        <option value="GMT0BST,M3.5.0/1,M10.5.0">Лондон</option>
+        <option value="CET-1CEST,M3.5.0,M10.5.0/3">Берлин, Варшава</option>
+        <option value="UTC0">UTC (без перевода времени)</option>
+      </select>
+    </div>
     <button class="btn" id="logLoadBtn" style="margin-top:0">Показать журнал</button>
     <div id="logBox" class="log-grid"></div>
   </div>
@@ -860,7 +913,11 @@ p.note{font-size:12px;color:var(--muted);line-height:1.5;margin:0}
   <div class="card">
     <h2>Добавить в Apple «Дом»</h2>
     <img class="qr" id="hkQr" alt="QR-код HomeKit">
-    <div class="code" id="hkCode">—</div>
+    <div class="hk-code-row">
+      <span class="hk-code-tile" id="hkCode1">----</span>
+      <span class="hk-code-dash"><svg width="10" height="10" viewBox="0 0 10 10"><rect x="0.9" y="4.1" width="8.2" height="1.8" rx="0.9" fill="currentColor"></rect></svg></span>
+      <span class="hk-code-tile" id="hkCode2">----</span>
+    </div>
     <p class="note">В приложении «Дом»: «+» → «Добавить аксессуар» → «Ввести код вручную» — или наведи камеру на QR-код.</p>
   </div>
 </div>
@@ -868,7 +925,7 @@ p.note{font-size:12px;color:var(--muted);line-height:1.5;margin:0}
 <script>
 var API = 'http://' + location.hostname + ':__API_PORT__';
 var state = { on:false, bright:75, kelvin:4500 };
-var pendingBright = null, pendingKelvin = null;
+var pendingBright = null, pendingKelvin = null, pendingTz = null;
 
 var setDot = function(ok){ document.getElementById('dot').className = 'dot' + (ok ? ' on' : ''); };
 
@@ -888,6 +945,10 @@ var applyStatus = function(s){
   document.getElementById('netLine').style.display = 'none';
   document.getElementById('wifiCurrentSsid').textContent = s.ssid || 'нет подключения';
   document.getElementById('wifiCurrentIp').textContent = s.ssid ? s.ip : '—';
+  if (pendingTz === null && s.tz) {
+    var tzSel = document.getElementById('tzSelect');
+    if ([].some.call(tzSel.options, function(o){ return o.value === s.tz; })) tzSel.value = s.tz;
+  }
 };
 
 var refresh = function(){
@@ -931,6 +992,11 @@ kelvinInput.addEventListener('change', function(){
   sendSet({ kelvin: parseInt(this.value, 10) }).then(function(){ pendingKelvin = null; refresh(); });
 });
 
+document.getElementById('tzSelect').addEventListener('change', function(){
+  pendingTz = this.value;
+  sendSet({ tz: this.value }).then(function(){ pendingTz = null; refresh(); });
+});
+
 document.getElementById('fwCheckBtn').addEventListener('click', function(){
   var btn = this;
   var statusEl = document.getElementById('fwCheckStatus');
@@ -953,6 +1019,11 @@ document.getElementById('fwCheckBtn').addEventListener('click', function(){
       statusEl.textContent = 'Не получилось связаться с лампой';
       btn.disabled = false;
     });
+});
+
+document.getElementById('fwFile').addEventListener('change', function(){
+  var f = this.files[0];
+  document.getElementById('fwFileName').textContent = f ? f.name : 'Файл не выбран';
 });
 
 document.getElementById('fwBtn').addEventListener('click', function(){
@@ -1027,13 +1098,17 @@ var buildSetupUri = function(pairingCode, setupId, category){
   value |= BigInt(parseInt(code, 10));
   return 'X-HM://' + base36Padded(value, 9) + String(setupId).toUpperCase();
 };
-var formatPairingCode = function(code){
+// Код из 8 цифр делим на 2 блока по 4 — так же, как в самой программе, а не
+// стандартным форматом Apple (3-2-3 с двумя дефисами).
+var splitPairingCode = function(code){
   var c = String(code).replace(/\D/g, '').padStart(8, '0');
-  return c.slice(0, 3) + '-' + c.slice(3, 5) + '-' + c.slice(5, 8);
+  return [c.slice(0, 4), c.slice(4, 8)];
 };
 
 fetch(API + '/api/homekit').then(function(r){ return r.json(); }).then(function(hk){
-  document.getElementById('hkCode').textContent = formatPairingCode(hk.pairingCode);
+  var parts = splitPairingCode(hk.pairingCode);
+  document.getElementById('hkCode1').textContent = parts[0];
+  document.getElementById('hkCode2').textContent = parts[1];
   var uri = buildSetupUri(hk.pairingCode, hk.setupId, hk.category);
   document.getElementById('hkQr').src = 'https://api.qrserver.com/v1/create-qr-code/?size=200x200&margin=8&data=' + encodeURIComponent(uri);
 }).catch(function(){});
@@ -1125,7 +1200,7 @@ const char *FAVICON_LINK =
   "%3Crect width='96' height='96' rx='22' fill='%230B0B0C'/%3E"
   "%3Cg fill='none' stroke='%23F5D547' stroke-width='8' stroke-linecap='round' stroke-linejoin='round'%3E"
   "%3Cpath d='M48 36V90'/%3E%3Cpath d='M48 35.5L43.2049 32.9883C33.6384 27.9773 37.2005 13.5 48 13.5'/%3E"
-  "%3Cpath d='M36 90H60'/%3E%3Crect x='48' y='7' width='41' height='12' rx='6'/%3E%3C/g%3E%3C/svg%3E\">";
+  "%3Cpath d='M36 90H60'/%3E%3Crect x='27.5' y='7' width='41' height='12' rx='6'/%3E%3C/g%3E%3C/svg%3E\">";
 
 const char *AP_PAGE_CSS =
   "body{margin:0;background:#0B0B0C;color:#F4F4F5;font-family:'Segoe UI',Inter,sans-serif}"
@@ -1275,9 +1350,8 @@ void setup() {
       logEvent("Wi-Fi: подключено, IP " + WiFi.localIP().toString());
       // Настоящее время лампа берёт сама из интернета по NTP — не зависит от
       // того, включён ли в этот момент какой-то конкретный компьютер.
-      // Киевский часовой пояс со своим переходом на летнее время (POSIX TZ).
-      setenv("TZ", "EET-2EEST,M3.5.0/3,M10.5.0/4", 1);
-      tzset();
+      // Часовой пояс — тот, что выбран в веб-интерфейсе (по умолчанию Киев).
+      applyTz(getStoredTz());
       configTime(0, 0, "pool.ntp.org", "time.google.com", "time.cloudflare.com");
     }
   });
