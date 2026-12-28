@@ -236,7 +236,16 @@ el('tp').addEventListener('pointerdown', () => { tpDragging = true; });
 // На отпускание (или отмену — например, курсор ушёл с окна во время
 // перетаскивания) слушаем на всём window, а не только на самом ползунке:
 // отпустить кнопку мыши можно и за пределами элемента.
-window.addEventListener('pointerup', () => { brDragging = false; tpDragging = false; });
+window.addEventListener('pointerup', () => {
+  brDragging = false;
+  if (tpDragging) {
+    tpDragging = false;
+    // Магнит сам по себе ничего не переставляет во время перетаскивания
+    // (см. ниже) — ползунок визуально "доезжает" до примагниченной точки
+    // только сейчас, в момент отпускания, одним движением.
+    el('tp').value = Math.round(kelvinToPct(state.kelvin));
+  }
+});
 window.addEventListener('pointercancel', () => { brDragging = false; tpDragging = false; });
 
 el('br').addEventListener('input', (e) => {
@@ -267,7 +276,10 @@ el('tp').addEventListener('input', (e) => {
   for (const p of KELVIN_PRESETS) {
     if (Math.abs(rawKelvin - p) <= KELVIN_SNAP) { snapped = p; break; }
   }
-  if (snapped !== rawKelvin) e.target.value = Math.round(kelvinToPct(snapped));
+  // Значение ползунка (e.target.value) здесь НЕ трогаем, даже если точка
+  // примагнитила — перестановка value во время самого перетаскивания и
+  // давала ощутимую заминку при быстром движении туда-сюда. Ползунок
+  // визуально доезжает до точки уже после отпускания (см. pointerup выше).
   state.kelvin = snapped;
   kelvinGuardUntil = Date.now() + 1500;
   render();
