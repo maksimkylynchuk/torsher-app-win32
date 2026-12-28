@@ -177,7 +177,7 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.21.16";
+const char *FW_VERSION = "1.21.17";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
 
 // Часовой пояс для записей журнала (POSIX TZ, с учётом перехода на летнее
@@ -801,6 +801,7 @@ h2{font-size:14px;font-weight:600;color:var(--text);margin:0 0 12px}
 .card-center{justify-content:center}
 .btn:disabled{opacity:.5;cursor:default}
 .select{background:var(--tile);color:var(--text);border:none;border-radius:10px;height:36px;padding:0 10px;font-size:13px;font-family:inherit;max-width:60%}
+.tz-clock{font-size:32px;font-weight:700;margin-bottom:12px}
 .file-native{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .file-row{display:flex;align-items:center;gap:10px}
 .file-label{display:inline-flex;align-items:center;justify-content:center;height:36px;padding:0 14px;border-radius:10px;background:var(--tile);color:var(--text);font-size:13px;font-weight:600;cursor:pointer;flex-shrink:0}
@@ -932,6 +933,7 @@ p.note{font-size:12px;color:var(--muted);line-height:1.5;margin:0}
 
   <div class="card">
     <h2>Часовой пояс</h2>
+    <div class="tz-clock" id="tzClock">—:—</div>
     <select id="tzSelect" class="select" style="width:100%;max-width:none;margin-bottom:12px">
       <option value="EET-2EEST,M3.5.0/3,M10.5.0/4">Киев, Украина</option>
       <option value="GMT0BST,M3.5.0/1,M10.5.0">Лондон</option>
@@ -969,6 +971,7 @@ var applyStatus = function(s){
   if (pendingTz === null && s.tz) {
     var tzSel = document.getElementById('tzSelect');
     if ([].some.call(tzSel.options, function(o){ return o.value === s.tz; })) tzSel.value = s.tz;
+    if (typeof updateTzClock === 'function') updateTzClock();
   }
 };
 
@@ -1011,6 +1014,36 @@ kelvinInput.addEventListener('input', function(){
 });
 kelvinInput.addEventListener('change', function(){
   sendSet({ kelvin: parseInt(this.value, 10) }).then(function(){ pendingKelvin = null; refresh(); });
+});
+
+// Названия часовых поясов в select — это POSIX TZ-строки для самой лампы
+// (с переходом на летнее время), а здесь — те же пояса, только как IANA-
+// имена, чтобы часы над списком показывали браузеру понятное живое время.
+var TZ_IANA = {
+  'EET-2EEST,M3.5.0/3,M10.5.0/4': 'Europe/Kyiv',
+  'GMT0BST,M3.5.0/1,M10.5.0': 'Europe/London',
+  'CET-1CEST,M3.5.0,M10.5.0/3': 'Europe/Berlin',
+  'UTC0': 'UTC'
+};
+var updateTzClock = function(){
+  var tz = document.getElementById('tzSelect').value;
+  var iana = TZ_IANA[tz] || 'UTC';
+  try {
+    document.getElementById('tzClock').textContent = new Date().toLocaleTimeString('ru-RU', { timeZone: iana, hour:'2-digit', minute:'2-digit' });
+  } catch (e) {
+    document.getElementById('tzClock').textContent = '—:—';
+  }
+};
+updateTzClock();
+setInterval(updateTzClock, 10000);
+
+// Раньше при простом выборе в списке (до нажатия "Задать") автообновление
+// статуса каждые 1.5с видело pendingTz === null и перезаписывало select
+// обратно на сохранённый на лампе часовой пояс — выбор визуально "сбрасывало".
+// Теперь сам факт изменения списка уже блокирует эту перезапись.
+document.getElementById('tzSelect').addEventListener('change', function(){
+  pendingTz = this.value;
+  updateTzClock();
 });
 
 document.getElementById('tzSetBtn').addEventListener('click', function(){
