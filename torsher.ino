@@ -177,7 +177,7 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.21.26";
+const char *FW_VERSION = "1.21.27";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
 
 // Часовой пояс для записей журнала (POSIX TZ, с учётом перехода на летнее
@@ -282,6 +282,32 @@ struct TouchButton {
 // изменение power->getVal(). Так в журнал попадает и факт, и причина — одной
 // строкой, независимо от того, кто именно инициировал включение/выключение.
 String g_lastPowerReason = "";
+
+// ---------- Админ-переключатели (временные, для проверок) ----------
+// Не хранятся в памяти лампы специально — это разовые проверки, после
+// перезагрузки оба всегда снова выключены.
+bool g_testApOn = false;
+bool g_brightCapOff = false;
+DNSServer g_testApDns; // отдельный от apDns (тот используется только внутри блокирующего customSetupAP())
+
+void setTestAp(bool on) {
+  if (on == g_testApOn) return;
+  g_testApOn = on;
+  if (on) {
+    // AP_STA — точка доступа поднимается РЯДОМ с обычной работой на домашней
+    // сети, а не вместо неё: Wi-Fi-подключение и пара с HomeKit не трогаем.
+    WiFi.mode(WIFI_AP_STA);
+    WiFi.softAP("Torsher-Test", "torsher123");
+    delay(100);
+    g_testApDns.start(53, "*", IPAddress(192, 168, 4, 1)); // любое имя — сюда, чтобы ОС сама предложила открыть страницу
+    logEvent("Админ: поднята тестовая точка доступа Torsher-Test (Wi-Fi и HomeKit не трогали)");
+  } else {
+    g_testApDns.stop();
+    WiFi.softAPdisconnect(true);
+    WiFi.mode(WIFI_STA);
+    logEvent("Админ: тестовая точка доступа выключена");
+  }
+}
 
 struct Lamp : Service::LightBulb {
   SpanCharacteristic *power, *level, *mireds = nullptr;
@@ -400,8 +426,17 @@ struct Lamp : Service::LightBulb {
     float r = (float)(kelvin - KELVIN_MIN) / (KELVIN_MAX - KELVIN_MIN);
     if (r < 0) r = 0;
     if (r > 1) r = 1;
-    w = 100 * b * (1.0 - r);   // тёплый канал
-    c = 100 * b * r;           // холодный канал
+    float wf = 1.0 - r, cf = r;
+    if (g_brightCapOff) {
+      // Админ-тест: обычно тёплый+холодный вместе не превышают "один канал
+      // на 100%" (см. комментарий у KELVIN_MIN выше). Здесь нормализуем так,
+      // чтобы ведущий канал всегда доходил до полной мощности — оба канала
+      // работают одновременно на максимум, это заметно сильнее греется.
+      float m = max(wf, cf);
+      if (m > 0) { wf /= m; cf /= m; }
+    }
+    w = 100 * b * wf;   // тёплый канал
+    c = 100 * b * cf;   // холодный канал
   }
 
   void nextBrightness() {
@@ -632,7 +667,9 @@ void apiStatus() {
                 ",\"ip\":\"" + WiFi.localIP().toString() + "\"" +
                 ",\"ssid\":\"" + WiFi.SSID() + "\"" +
                 ",\"rssi\":" + String(WiFi.status() == WL_CONNECTED ? WiFi.RSSI() : -100) +
-                ",\"tz\":\"" + getStoredTz() + "\"}";
+                ",\"tz\":\"" + getStoredTz() + "\"" +
+                ",\"testAp\":" + String(g_testApOn ? "true" : "false") +
+                ",\"brightCapOff\":" + String(g_brightCapOff ? "true" : "false") + "}";
   httpApi.send(200, "application/json", json);
 }
 
@@ -748,6 +785,26 @@ void apiWifiForget() {
   logEvent("Wi-Fi: запрос на смену сети (" + httpApi.client().remoteIP().toString() + ") — переход в Torsher-Setup");
   delay(200);
   homeSpan.processSerialCommand("A");
+}
+
+// POST /api/admin/testap {"on":true/false} -> временная точка доступа
+// Torsher-Test для проверок (не трогает сохранённую сеть/HomeKit, см. setTestAp).
+void apiAdminTestAp() {
+  apiCors();
+  String body = httpApi.arg("plain");
+  setTestAp(body.indexOf("\"on\":true") >= 0);
+  httpApi.send(200, "application/json", "{\"ok\":true}");
+}
+
+// POST /api/admin/brightcap {"on":true/false} -> true временно отключает
+// ограничение "суммарно не больше одного канала на 100%" (см. targets()).
+void apiAdminBrightCap() {
+  apiCors();
+  String body = httpApi.arg("plain");
+  bool off = body.indexOf("\"on\":true") >= 0;
+  g_brightCapOff = off;
+  logEvent(String("Админ: ограничение яркости ") + (off ? "отключено (тест)" : "снова включено"));
+  httpApi.send(200, "application/json", "{\"ok\":true}");
 }
 
 // GET /api/homekit -> данные для построения настоящего QR-кода в приложении
@@ -959,11 +1016,27 @@ p.note{font-size:12px;color:var(--muted);line-height:1.5;margin:0}
     <p class="note" style="margin-bottom:10px">Включения/выключения с причиной, подключения/отключения Wi-Fi, заход в режим настройки, обновления прошивки. Время — настоящее, лампа берёт его сама из интернета. Обновляется само, без кнопки.</p>
     <div id="logBox" class="log-grid"></div>
   </div>
+
+  <div class="card card-wide">
+    <h2>Админ (временно)</h2>
+    <p class="note" style="margin-bottom:10px">Для проверок во время разработки. Не трогает сохранённую Wi-Fi сеть и пару с HomeKit.</p>
+    <div class="row">
+      <span class="label">Тестовая точка доступа «Torsher-Test»</span>
+      <button class="switch" id="testApSwitch" aria-label="Тестовая точка доступа"><span class="knob"></span></button>
+    </div>
+    <p class="note" style="margin:6px 0 0">Поднимает отдельную Wi-Fi-точку рядом с обычной работой лампы — проверить автоматическое открытие страницы при подключении, не сбрасывая настоящую сеть.</p>
+    <div class="row" style="margin-top:16px">
+      <span class="label">Без ограничения яркости (греется сильнее)</span>
+      <button class="switch" id="brightCapSwitch" aria-label="Без ограничения яркости"><span class="knob"></span></button>
+    </div>
+    <p class="note" style="margin:6px 0 0">Обычно тёплый и холодный каналы вместе не превышают яркость одного канала на 100% — панель не греется сильнее. Здесь можно на время отключить это, чтобы проверить, насколько ярче при смешанном цвете.</p>
+  </div>
 </div>
 
 <script>
 var API = 'http://' + location.hostname + ':__API_PORT__';
 var state = { on:false, bright:75, kelvin:4500 };
+var adminPending = { testAp:false, brightCap:false }; // та же защита от "дёрганья", что и у остальных переключателей
 var pendingBright = null, pendingKelvin = null, pendingTz = null;
 
 var setDot = function(ok){ document.getElementById('dot').className = 'dot' + (ok ? ' on' : ''); };
@@ -983,6 +1056,8 @@ var applyStatus = function(s){
   document.getElementById('fwVal').textContent = s.fw || '—';
   document.getElementById('wifiCurrentSsid').textContent = s.ssid || 'нет подключения';
   document.getElementById('wifiCurrentIp').textContent = s.ssid ? s.ip : '—';
+  if (!adminPending.testAp) document.getElementById('testApSwitch').className = 'switch' + (s.testAp ? ' on' : '');
+  if (!adminPending.brightCap) document.getElementById('brightCapSwitch').className = 'switch' + (s.brightCapOff ? ' on' : '');
   (function(){
     var rssi = s.ssid ? s.rssi : -100;
     var level = 0;
@@ -1023,6 +1098,22 @@ document.getElementById('powerSwitch').addEventListener('click', function(){
   state.on = next;
   this.className = 'switch' + (next ? ' on' : '');
   sendSet({ on: next }).then(refresh);
+});
+
+document.getElementById('testApSwitch').addEventListener('click', function(){
+  var next = !this.classList.contains('on');
+  this.className = 'switch' + (next ? ' on' : '');
+  adminPending.testAp = true;
+  fetch(API + '/api/admin/testap', { method:'POST', headers:{'Content-Type':'text/plain'}, body: JSON.stringify({ on: next }) })
+    .finally(function(){ setTimeout(function(){ adminPending.testAp = false; refresh(); }, 1500); });
+});
+
+document.getElementById('brightCapSwitch').addEventListener('click', function(){
+  var next = !this.classList.contains('on');
+  this.className = 'switch' + (next ? ' on' : '');
+  adminPending.brightCap = true;
+  fetch(API + '/api/admin/brightcap', { method:'POST', headers:{'Content-Type':'text/plain'}, body: JSON.stringify({ on: next }) })
+    .finally(function(){ setTimeout(function(){ adminPending.brightCap = false; refresh(); }, 1500); });
 });
 
 var brightInput = document.getElementById('bright');
@@ -1562,6 +1653,8 @@ void setup() {
   httpApi.on("/api/ota", HTTP_POST, apiOtaComplete, apiOtaUpload);
   httpApi.on("/api/homekit", HTTP_GET, apiHomeKit);
   httpApi.on("/api/wifi/forget", HTTP_POST, apiWifiForget);
+  httpApi.on("/api/admin/testap", HTTP_POST, apiAdminTestAp);
+  httpApi.on("/api/admin/brightcap", HTTP_POST, apiAdminBrightCap);
   httpApi.begin();
   Serial.printf("[ЛАМПА] локальный API на порту %d\n", API_PORT);
 
@@ -1616,6 +1709,7 @@ void loop() {
   webUi.handleClient();
   pollOffUdp();
   nbnsHandle();
+  if (g_testApOn) g_testApDns.processNextRequest();
   if (g_lamp) g_lamp->kelvinSaveTick();
 
   static bool timeSyncLogged = false;
