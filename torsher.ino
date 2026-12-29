@@ -177,7 +177,7 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.21.32";
+const char *FW_VERSION = "1.21.33";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
 
 // Часовой пояс для записей журнала (POSIX TZ, с учётом перехода на летнее
@@ -857,16 +857,30 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:10px;ba
 h2{font-size:14px;font-weight:600;color:var(--text);margin:0 0 12px}
 .btn{display:block;width:100%;height:48px;border:none;border-radius:14px;background:var(--accent);color:#0B0B0C;font-size:14px;font-weight:700;cursor:pointer;margin-top:8px}
 .btn.btn-bottom{margin-top:auto}
+.btn.btn-secondary{background:var(--tile);color:var(--text)}
+.btn.btn-inline{width:auto;flex:1 1 100%;margin-top:0;padding:0 20px}
+.btn.btn-small{display:inline-flex;align-items:center;justify-content:center;width:auto;height:36px;font-size:12px;padding:0 14px;margin-top:10px}
+.fw-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 0}
+.fw-row:first-child{padding-top:0}
+.fw-row.fw-row-last{padding-bottom:0}
+.fw-row-label{display:flex;flex-direction:column;gap:2px;min-width:0}
+.fw-row-right{display:flex;align-items:center;gap:10px;flex-shrink:0}
+.fw-row-right .btn-small{margin-top:0}
+.fw-row-right .file-install-row{flex-wrap:nowrap}
+.fw-row-right .file-row{flex:0 0 auto}
+.fw-row + .fw-row{border-top:1px solid #2a2a2e}
+.fw-row .file-name{display:block;max-width:220px}
 .card-center{justify-content:center}
 .btn:disabled{opacity:.5;cursor:default}
 .select{background:var(--tile);color:var(--text);border:none;border-radius:10px;height:36px;padding:0 10px;font-size:13px;font-family:inherit;max-width:60%}
 .tz-clock{font-size:32px;font-weight:700;margin-bottom:12px}
 .file-native{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-.file-row{display:flex;align-items:center;gap:10px}
+.file-row{display:flex;align-items:center;gap:10px;flex:1 1 220px;min-width:0}
+.file-install-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .file-label{display:inline-flex;align-items:center;justify-content:center;height:36px;padding:0 14px;border-radius:10px;background:var(--tile);color:var(--text);font-size:13px;font-weight:600;cursor:pointer;flex-shrink:0}
 .file-name{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .status-line{font-size:12px;color:var(--muted);margin-top:6px}
-.status-line:empty{margin-top:0}
+.status-line:empty{margin-top:0;line-height:0}
 .hk-row{display:flex;gap:12px;align-items:flex-start}
 .hk-qr{width:104px;height:104px;padding:8px;box-sizing:border-box;border-radius:12px;background:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0;overflow:hidden}
 .hk-qr img{width:100%;height:100%;object-fit:contain}
@@ -888,7 +902,11 @@ h2{font-size:14px;font-weight:600;color:var(--text);margin:0 0 12px}
 .log-date{position:absolute;top:7px;right:10px;font-size:10px;color:var(--muted)}
 .log-time{font-size:10px;color:var(--muted);margin-bottom:3px}
 .log-msg{min-width:0}
+.fw-top{display:flex;flex-direction:column;gap:18px}
 @media (min-width:860px){
+  .btn.btn-inline{flex:0 0 auto}
+  .fw-top{flex-direction:row}
+  .fw-top-col{flex:1}
   /* Телефон / узкий экран — карточки идут лентой вниз, как обычная веб-
      страница. Экран шире (открыли на ПК) — сами карточки выстраиваются
      плитками по 2 в ряд, а не одной узкой телефонной колонкой по центру. */
@@ -934,25 +952,22 @@ p.note{font-size:12px;color:var(--muted);line-height:1.5;margin:0}
   </div>
 
   <div class="card">
-    <h2>Обновление прошивки</h2>
-    <div class="row">
-      <span class="label">Установлена версия</span>
-      <span class="val" id="fwVal">—</span>
-    </div>
-    <div style="margin-top:12px">
-      <button class="btn" id="fwCheckBtn">Проверить обновление и установить</button>
-      <div class="status-line" id="fwCheckStatus"></div>
-    </div>
-    <div style="margin-top:16px;padding-top:16px;border-top:1px solid #2a2a2e">
-      <div class="label" style="margin-bottom:8px">Или вручную файлом (.bin)</div>
-      <div class="file-row">
-        <input type="file" id="fwFile" accept=".bin" class="file-native">
-        <label for="fwFile" class="file-label">Выбрать файл</label>
-        <span class="file-name" id="fwFileName">Файл не выбран</span>
-      </div>
-      <button class="btn" id="fwBtn">Установить</button>
-      <div class="status-line" id="fwStatus"></div>
-    </div>
+    <h2>Часовой пояс</h2>
+    <div class="tz-clock" id="tzClock">—:—</div>
+    <select id="tzSelect" class="select" style="width:100%;max-width:none;margin-bottom:12px">
+      <option value="EET-2EEST,M3.5.0/3,M10.5.0/4">Киев, Украина</option>
+      <option value="GMT0BST,M3.5.0/1,M10.5.0">Лондон</option>
+      <option value="CET-1CEST,M3.5.0,M10.5.0/3">Берлин, Варшава, Париж, Рим</option>
+      <option value="MSK-3">Москва</option>
+      <option value="&lt;+03&gt;-3">Стамбул</option>
+      <option value="EST5EDT,M3.2.0,M11.1.0">Нью-Йорк</option>
+      <option value="PST8PDT,M3.2.0,M11.1.0">Лос-Анджелес</option>
+      <option value="&lt;+04&gt;-4">Дубай</option>
+      <option value="JST-9">Токио</option>
+      <option value="UTC0">UTC (без перевода времени)</option>
+    </select>
+    <button class="btn btn-bottom" id="tzSetBtn">Задать</button>
+    <div class="status-line" id="tzStatus"></div>
   </div>
 
   <div class="card">
@@ -991,23 +1006,53 @@ p.note{font-size:12px;color:var(--muted);line-height:1.5;margin:0}
     </div>
   </div>
 
-  <div class="card">
-    <h2>Часовой пояс</h2>
-    <div class="tz-clock" id="tzClock">—:—</div>
-    <select id="tzSelect" class="select" style="width:100%;max-width:none;margin-bottom:12px">
-      <option value="EET-2EEST,M3.5.0/3,M10.5.0/4">Киев, Украина</option>
-      <option value="GMT0BST,M3.5.0/1,M10.5.0">Лондон</option>
-      <option value="CET-1CEST,M3.5.0,M10.5.0/3">Берлин, Варшава, Париж, Рим</option>
-      <option value="MSK-3">Москва</option>
-      <option value="&lt;+03&gt;-3">Стамбул</option>
-      <option value="EST5EDT,M3.2.0,M11.1.0">Нью-Йорк</option>
-      <option value="PST8PDT,M3.2.0,M11.1.0">Лос-Анджелес</option>
-      <option value="&lt;+04&gt;-4">Дубай</option>
-      <option value="JST-9">Токио</option>
-      <option value="UTC0">UTC (без перевода времени)</option>
-    </select>
-    <button class="btn btn-bottom" id="tzSetBtn">Задать</button>
-    <div class="status-line" id="tzStatus"></div>
+  <div class="card card-wide">
+    <div class="fw-row">
+      <div class="fw-row-label">
+        <span class="label">Версия прошивки</span>
+      </div>
+      <div class="fw-row-right">
+        <span class="val" id="fwVal">—</span>
+      </div>
+    </div>
+
+    <div class="fw-row">
+      <div class="fw-row-label">
+        <span class="label">Доступное обновление</span>
+        <span class="val" id="fwLatestVal">—</span>
+      </div>
+      <div class="fw-row-right">
+        <button class="btn btn-small" id="fwCheckBtn">Проверить</button>
+      </div>
+    </div>
+    <div class="status-line" id="fwCheckStatus" style="text-align:right"></div>
+
+    <div class="fw-row">
+      <div class="fw-row-label">
+        <span class="label">Обновить вручную</span>
+        <span class="val file-name" id="fwFileName">Файл не выбран</span>
+      </div>
+      <div class="fw-row-right">
+        <div class="file-install-row">
+          <div class="file-row">
+            <input type="file" id="fwFile" accept=".bin" class="file-native">
+            <label for="fwFile" class="file-label">Выбрать файл</label>
+          </div>
+          <button class="btn btn-small" id="fwBtn">Установить</button>
+        </div>
+      </div>
+    </div>
+    <div class="status-line" id="fwStatus" style="text-align:right"></div>
+
+    <div class="fw-row fw-row-last">
+      <div class="fw-row-label">
+        <span class="label">Приложение для Windows</span>
+      </div>
+      <div class="fw-row-right">
+        <button class="btn btn-secondary btn-small" id="winAppBtn">Скачать</button>
+      </div>
+    </div>
+    <div class="status-line" id="winAppStatus" style="text-align:right"></div>
   </div>
 
   <div class="card card-wide">
@@ -1196,8 +1241,9 @@ document.getElementById('fwCheckBtn').addEventListener('click', function(){
   fetch(API + '/api/update/check', { method:'POST' })
     .then(function(r){ return r.json(); })
     .then(function(j){
+      if (j.version) document.getElementById('fwLatestVal').textContent = j.version;
       if (!j.available) {
-        statusEl.textContent = j.version ? ('Установлена последняя версия (' + j.version + ')') : 'Не удалось получить версию с сервера';
+        statusEl.textContent = j.version ? 'Установлена последняя версия' : 'Не удалось получить версию с сервера';
         btn.disabled = false;
         return;
       }
@@ -1208,6 +1254,31 @@ document.getElementById('fwCheckBtn').addEventListener('click', function(){
     })
     .catch(function(){
       statusEl.textContent = 'Не получилось связаться с лампой';
+      btn.disabled = false;
+    });
+});
+
+document.getElementById('winAppBtn').addEventListener('click', function(){
+  var btn = this;
+  var statusEl = document.getElementById('winAppStatus');
+  btn.disabled = true;
+  statusEl.textContent = 'Ищу последнюю версию на GitHub...';
+  fetch('https://api.github.com/repos/maksimkylynchuk/torsher-app-win32/releases?per_page=100', { headers: { Accept: 'application/vnd.github+json' } })
+    .then(function(r){ if (!r.ok) throw new Error('bad'); return r.json(); })
+    .then(function(releases){
+      var winReleases = releases
+        .filter(function(r){ return typeof r.tag_name === 'string' && /^v\d/.test(r.tag_name); })
+        .sort(function(a, b){ return new Date(b.published_at || b.created_at) - new Date(a.published_at || a.created_at); });
+      if (!winReleases.length) throw new Error('none');
+      var latest = winReleases[0];
+      var asset = (latest.assets || []).find(function(a){ return /^Floor-Lamp-Setup-.*\.exe$/.test(a.name); });
+      if (!asset) throw new Error('none');
+      statusEl.textContent = 'Версия ' + latest.tag_name.replace(/^v/, '') + ' — скачивается';
+      window.location.href = asset.browser_download_url;
+      setTimeout(function(){ btn.disabled = false; }, 1500);
+    })
+    .catch(function(){
+      statusEl.textContent = 'Не удалось найти установщик на GitHub';
       btn.disabled = false;
     });
 });
