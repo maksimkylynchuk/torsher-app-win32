@@ -177,7 +177,7 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.21.31";
+const char *FW_VERSION = "1.21.32";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
 
 // Часовой пояс для записей журнала (POSIX TZ, с учётом перехода на летнее
@@ -881,13 +881,12 @@ h2{font-size:14px;font-weight:600;color:var(--text);margin:0 0 12px}
    журнала теперь отдельная, на всю ширину (см. .card-wide) — обновляется
    сама, без кнопки, так что это не плитки, а просто список. */
 .log-grid{display:grid;grid-template-columns:1fr;gap:8px;max-height:360px;overflow:auto;margin-top:10px}
-.log-tile{background:var(--tile);border-radius:10px;padding:8px 10px;font-size:12px;line-height:1.4;word-break:break-word}
+.log-tile{position:relative;background:var(--tile);border-radius:10px;padding:8px 44px 8px 10px;font-size:12px;line-height:1.4;word-break:break-word}
 /* Дата и время — две отдельные "таблетки" в одну строку, сам текст записи —
    отдельной строкой под ними, с обычным переносом (вторая строка текста
    начинается с того же левого края, что и первая, а не из-под даты/времени). */
-.log-row{display:grid;grid-template-columns:auto 1fr;align-items:start;gap:8px}
-.log-meta{background:var(--card);color:var(--muted);font-size:11px;border-radius:6px;padding:3px 8px;white-space:nowrap;display:flex;align-items:center;gap:6px}
-.log-meta .log-sep{opacity:.45}
+.log-date{position:absolute;top:7px;right:10px;font-size:10px;color:var(--muted)}
+.log-time{font-size:10px;color:var(--muted);margin-bottom:3px}
 .log-msg{min-width:0}
 @media (min-width:860px){
   /* Телефон / узкий экран — карточки идут лентой вниз, как обычная веб-
@@ -1277,8 +1276,9 @@ var loadLog = function(){
         var date = m ? m[1] : '';
         var time = m ? m[2] : '';
         var msg = escapeHtml(m ? m[3] : line);
-        var meta = (date || time) ? '<div class="log-meta">' + escapeHtml(date) + (date && time ? '<span class="log-sep">|</span>' : '') + escapeHtml(time) + '</div>' : '';
-        return '<div class="log-tile"><div class="log-row">' + meta + '<div class="log-msg">' + msg + '</div></div></div>';
+        var dateEl = date ? '<span class="log-date">' + escapeHtml(date) + '</span>' : '';
+        var timeEl = time ? '<div class="log-time">' + escapeHtml(time) + '</div>' : '';
+        return '<div class="log-tile">' + dateEl + timeEl + '<div class="log-msg">' + msg + '</div></div>';
       }).join('');
       if (wasAtBottom) box.scrollTop = box.scrollHeight;
     })
