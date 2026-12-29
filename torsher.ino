@@ -177,7 +177,7 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.21.30";
+const char *FW_VERSION = "1.21.31";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
 
 // Часовой пояс для записей журнала (POSIX TZ, с учётом перехода на летнее
@@ -886,8 +886,8 @@ h2{font-size:14px;font-weight:600;color:var(--text);margin:0 0 12px}
    отдельной строкой под ними, с обычным переносом (вторая строка текста
    начинается с того же левого края, что и первая, а не из-под даты/времени). */
 .log-row{display:grid;grid-template-columns:auto 1fr;align-items:start;gap:8px}
-.log-meta{display:flex;gap:6px}
-.log-meta span{background:var(--card);color:var(--muted);font-size:11px;border-radius:6px;padding:2px 6px;white-space:nowrap}
+.log-meta{background:var(--card);color:var(--muted);font-size:11px;border-radius:6px;padding:3px 8px;white-space:nowrap;display:flex;align-items:center;gap:6px}
+.log-meta .log-sep{opacity:.45}
 .log-msg{min-width:0}
 @media (min-width:860px){
   /* Телефон / узкий экран — карточки идут лентой вниз, как обычная веб-
@@ -1277,7 +1277,7 @@ var loadLog = function(){
         var date = m ? m[1] : '';
         var time = m ? m[2] : '';
         var msg = escapeHtml(m ? m[3] : line);
-        var meta = (date || time) ? '<div class="log-meta">' + (date ? '<span>' + escapeHtml(date) + '</span>' : '') + (time ? '<span>' + escapeHtml(time) + '</span>' : '') + '</div>' : '';
+        var meta = (date || time) ? '<div class="log-meta">' + escapeHtml(date) + (date && time ? '<span class="log-sep">|</span>' : '') + escapeHtml(time) + '</div>' : '';
         return '<div class="log-tile"><div class="log-row">' + meta + '<div class="log-msg">' + msg + '</div></div></div>';
       }).join('');
       if (wasAtBottom) box.scrollTop = box.scrollHeight;
