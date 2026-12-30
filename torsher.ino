@@ -177,7 +177,7 @@ const bool SWAP_RG   = true;
 
 // ====== ПРОШИВКА ======
 // Меняй этот номер при каждой новой версии, иначе лампа скажет «обновлений нет»
-const char *FW_VERSION = "1.21.33";
+const char *FW_VERSION = "1.21.34";
 const char *MDNS_NAME  = "torsher";     // лампа будет видна в сети как torsher.local
 
 // Часовой пояс для записей журнала (POSIX TZ, с учётом перехода на летнее
@@ -859,7 +859,7 @@ h2{font-size:14px;font-weight:600;color:var(--text);margin:0 0 12px}
 .btn.btn-bottom{margin-top:auto}
 .btn.btn-secondary{background:var(--tile);color:var(--text)}
 .btn.btn-inline{width:auto;flex:1 1 100%;margin-top:0;padding:0 20px}
-.btn.btn-small{display:inline-flex;align-items:center;justify-content:center;width:auto;height:36px;font-size:12px;padding:0 14px;margin-top:10px}
+.btn.btn-small{display:inline-flex;align-items:center;justify-content:center;width:auto;height:36px;font-size:12px;padding:0 14px;margin-top:10px;border-radius:10px}
 .fw-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 0}
 .fw-row:first-child{padding-top:0}
 .fw-row.fw-row-last{padding-bottom:0}
@@ -1025,8 +1025,6 @@ p.note{font-size:12px;color:var(--muted);line-height:1.5;margin:0}
         <button class="btn btn-small" id="fwCheckBtn">Проверить</button>
       </div>
     </div>
-    <div class="status-line" id="fwCheckStatus" style="text-align:right"></div>
-
     <div class="fw-row">
       <div class="fw-row-label">
         <span class="label">Обновить вручную</span>
@@ -1042,17 +1040,16 @@ p.note{font-size:12px;color:var(--muted);line-height:1.5;margin:0}
         </div>
       </div>
     </div>
-    <div class="status-line" id="fwStatus" style="text-align:right"></div>
 
     <div class="fw-row fw-row-last">
       <div class="fw-row-label">
         <span class="label">Приложение для Windows</span>
+        <span class="val" id="winAppVal"></span>
       </div>
       <div class="fw-row-right">
         <button class="btn btn-secondary btn-small" id="winAppBtn">Скачать</button>
       </div>
     </div>
-    <div class="status-line" id="winAppStatus" style="text-align:right"></div>
   </div>
 
   <div class="card card-wide">
@@ -1235,34 +1232,38 @@ document.getElementById('tzSetBtn').addEventListener('click', function(){
 
 document.getElementById('fwCheckBtn').addEventListener('click', function(){
   var btn = this;
-  var statusEl = document.getElementById('fwCheckStatus');
+  var valEl = document.getElementById('fwLatestVal');
   btn.disabled = true;
-  statusEl.textContent = 'Проверяю на GitHub...';
+  valEl.textContent = 'Проверяю на GitHub...';
   fetch(API + '/api/update/check', { method:'POST' })
     .then(function(r){ return r.json(); })
     .then(function(j){
-      if (j.version) document.getElementById('fwLatestVal').textContent = j.version;
-      if (!j.available) {
-        statusEl.textContent = j.version ? 'Установлена последняя версия' : 'Не удалось получить версию с сервера';
+      if (!j.version) {
+        valEl.textContent = 'Не удалось получить версию с сервера';
         btn.disabled = false;
         return;
       }
-      statusEl.textContent = 'Найдена версия ' + j.version + ' — скачиваю, устанавливаю. Лампа выключится на время обновления и включится сама, когда обновление будет установлено.';
+      if (!j.available) {
+        valEl.textContent = j.version;
+        btn.disabled = false;
+        return;
+      }
+      valEl.textContent = j.version;
       fetch(API + '/api/update/run', { method:'POST' }).catch(function(){});
       // Дальше лампа перезагрузится сама — дожидаться ответа не нужно,
       // кнопку оставляем выключенной, чтобы не нажали дважды подряд.
     })
     .catch(function(){
-      statusEl.textContent = 'Не получилось связаться с лампой';
+      valEl.textContent = 'Не получилось связаться с лампой';
       btn.disabled = false;
     });
 });
 
 document.getElementById('winAppBtn').addEventListener('click', function(){
   var btn = this;
-  var statusEl = document.getElementById('winAppStatus');
+  var valEl = document.getElementById('winAppVal');
   btn.disabled = true;
-  statusEl.textContent = 'Ищу последнюю версию на GitHub...';
+  valEl.textContent = 'Ищу последнюю версию на GitHub...';
   fetch('https://api.github.com/repos/maksimkylynchuk/torsher-app-win32/releases?per_page=100', { headers: { Accept: 'application/vnd.github+json' } })
     .then(function(r){ if (!r.ok) throw new Error('bad'); return r.json(); })
     .then(function(releases){
@@ -1273,12 +1274,12 @@ document.getElementById('winAppBtn').addEventListener('click', function(){
       var latest = winReleases[0];
       var asset = (latest.assets || []).find(function(a){ return /^Floor-Lamp-Setup-.*\.exe$/.test(a.name); });
       if (!asset) throw new Error('none');
-      statusEl.textContent = 'Версия ' + latest.tag_name.replace(/^v/, '') + ' — скачивается';
+      valEl.textContent = 'Версия ' + latest.tag_name.replace(/^v/, '') + ' — скачивается';
       window.location.href = asset.browser_download_url;
       setTimeout(function(){ btn.disabled = false; }, 1500);
     })
     .catch(function(){
-      statusEl.textContent = 'Не удалось найти установщик на GitHub';
+      valEl.textContent = 'Не удалось найти установщик на GitHub';
       btn.disabled = false;
     });
 });
@@ -1291,20 +1292,20 @@ document.getElementById('fwFile').addEventListener('change', function(){
 document.getElementById('fwBtn').addEventListener('click', function(){
   var btn = this;
   var file = document.getElementById('fwFile').files[0];
-  var statusEl = document.getElementById('fwStatus');
-  if (!file) { statusEl.textContent = 'Сначала выбери .bin файл прошивки'; return; }
+  var nameEl = document.getElementById('fwFileName');
+  if (!file) { nameEl.textContent = 'Сначала выбери .bin файл прошивки'; return; }
   btn.disabled = true;
-  statusEl.textContent = 'Загружаю (' + Math.round(file.size / 1024) + ' КБ)...';
+  nameEl.textContent = 'Загружаю (' + Math.round(file.size / 1024) + ' КБ)...';
   var fd = new FormData();
   fd.append('firmware', file, file.name || 'torsher.bin');
   fetch(API + '/api/ota?pwd=123321', { method:'POST', body: fd })
     .then(function(r){ return r.json().catch(function(){ return { ok: r.ok }; }); })
     .then(function(j){
-      statusEl.textContent = j.ok ? 'Готово, лампа перезагружается...' : 'Ошибка обновления (неверный файл или пароль)';
+      nameEl.textContent = j.ok ? 'Готово, лампа перезагружается...' : 'Ошибка обновления (неверный файл или пароль)';
       btn.disabled = false;
     })
     .catch(function(){
-      statusEl.textContent = 'Соединение прервано — похоже, лампа уже перезагружается с новой прошивкой';
+      nameEl.textContent = 'Соединение прервано — похоже, лампа уже перезагружается с новой прошивкой';
       btn.disabled = false;
     });
 });
